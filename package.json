@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "next lint",
     "test": "vitest",
-    "test:run": "vitest run"
+    "test:run": "vitest run",
+    "test:e2e": "node e2e/run.mjs"
   },
   "dependencies": {
     "@google/generative-ai": "^0.24.1",
@@ -39,6 +40,7 @@
     "eslint": "latest",
     "eslint-config-next": "latest",
     "jsdom": "^28.1.0",
+    "playwright": "1.50",
     "typescript": "latest",
     "vitest": "^4.0.18"
   }

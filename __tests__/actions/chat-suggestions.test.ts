@@ -66,6 +66,7 @@ vi.mock('next/headers', () => ({
         set: vi.fn(),
     }),
 }))
+vi.mock('next/server', () => ({ after: vi.fn() }))
 vi.mock('next/cache', () => ({
     revalidatePath: vi.fn(),
 }))

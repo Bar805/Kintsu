@@ -59,7 +59,6 @@ function formatCountdown(expiresAt: string | null): string {
 export default function ChatWindow({ conversation, initialMessages, currentUserId }: ChatWindowProps) {
     const [messages, setMessages] = useState<Message[]>(initialMessages)
     const [newMessage, setNewMessage] = useState('')
-    const [isSending, setIsSending] = useState(false)
     const [suggestions, setSuggestions] = useState<string[]>([])
     const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false)
     const [interested, setInterested] = useState(false)
@@ -177,10 +176,12 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
         }
     }, [conversation.id])
 
-    // ─── Auto-load icebreakers when a new conversation has no messages ────────
+    // ─── Auto-load icebreakers until someone writes (the host always speaks first) ──
+
+    const nobodyWroteYet = messages.every(m => m.is_ai_generated)
 
     useEffect(() => {
-        if (messages.length === 0) {
+        if (initialMessages.every(m => m.is_ai_generated)) {
             fetchSuggestions()
         } else {
             setSuggestions([])
@@ -191,9 +192,8 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
 
     const handleSend = async (e?: React.FormEvent) => {
         e?.preventDefault()
-        if (!newMessage.trim() || isSending) return
+        if (!newMessage.trim()) return
 
-        setIsSending(true)
         const tempId = crypto.randomUUID()
         const content = newMessage.trim()
 
@@ -211,14 +211,13 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
         setSuggestions([])
 
         try {
-            await sendMessage(conversation.id, content, tempId)
+            const sent = await sendMessage(conversation.id, content, tempId)
+            if (!sent) throw new Error('Message was not accepted')
         } catch (err) {
             console.error('Failed to send:', err)
             toast.error('Failed to send message. Please try again.')
             setMessages(prev => prev.filter(m => m.id !== tempId))
-            setNewMessage(content)
-        } finally {
-            setIsSending(false)
+            setNewMessage(current => current || content)
         }
     }
 
@@ -452,7 +451,7 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
                                 <div className="flex items-center space-x-2">
                                     <Sparkles className="w-4 h-4 text-mustard fill-mustard" />
                                     <span className="text-xs font-bold text-charcoal uppercase tracking-widest">
-                                        {messages.length === 0 ? 'Icebreakers' : 'Suggested Replies'}
+                                        {nobodyWroteYet ? 'Icebreakers' : 'Suggested Replies'}
                                     </span>
                                 </div>
                                 <div className="flex flex-col gap-2">
@@ -494,7 +493,6 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
                         {newMessage.trim() && (
                             <button
                                 type="submit"
-                                disabled={isSending}
                                 className="w-12 h-12 bg-charcoal text-white rounded-full flex items-center justify-center hover:scale-105 transition-transform disabled:opacity-50"
                             >
                                 <Send className="w-5 h-5" />

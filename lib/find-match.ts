@@ -1,0 +1,118 @@
+import { getAdminClient } from './supabase-admin'
+import { callGeminiJson } from './gemini'
+import { cleanHostMessage } from './host-voice'
+import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-context'
+
+export const MIN_AGE = 18
+const POOL_SIZE = 30
+
+const MATCH_PROMPT = `
+You are Kintsu, a thoughtful friend who introduces people to each other.
+
+THE PERSON ASKING:
+{REQUESTER}
+
+WHAT THEY TOLD YOU THEY WANT:
+{CONVERSATION}
+
+PEOPLE YOU COULD INTRODUCE:
+{CANDIDATES}
+
+HOW TO CHOOSE:
+1. Anything they stated as a requirement (dating or friendship, gender, age, and so on) is a hard limit.
+2. Then, how well the two would get on. Use both people's personality and interests, not only the asker's wish list.
+   Similar isn't always better: a storyteller and a listener often suit each other.
+3. Consider whether the OTHER person would be glad to be introduced too.
+4. If nobody truly fits, answer 0. No introduction beats a bad one.
+
+candidate: the number of your choice, or 0.
+matchReason: shown to the other person. Exactly 3 short lines separated by line breaks, 8 words each at most.
+Specific and true, based only on the profiles. Never reveal private things the asker told you.
+introMessage: what you post once both say yes. Speak to both by name. Two sentences at most. Never say "we".
+`
+
+/** Picks the best person for a request. Runs in the background after the interview. */
+export async function findMatch(requestId: string): Promise<void> {
+    const db = getAdminClient()
+
+    try {
+        const { data: request, error } = await db.from('match_requests').select('*').eq('id', requestId).single()
+        if (error) throw error
+        if (request?.status !== 'searching') return
+
+        const { data: mine, error: mineError } = await db.from('participants').select('conversation_id').eq('user_id', request.requester_id)
+        if (mineError) throw mineError
+        const chats = (mine || []).map(p => p.conversation_id)
+        const { data: partners, error: partnersError } = chats.length
+            ? await db.from('participants').select('user_id').in('conversation_id', chats)
+            : { data: [], error: null }
+        if (partnersError) throw partnersError
+
+        const excluded = new Set([
+            request.requester_id,
+            process.env.NEXT_PUBLIC_TRIO_USER_ID, // the host has a profile too, and must never be "matched"
+            ...(partners || []).map(p => p.user_id),
+            ...(request.declined_user_ids || []),
+        ])
+
+        const { data: requester } = await db.from('profiles').select(PROFILE_COLUMNS).eq('id', request.requester_id).single()
+        const { data: rows, error: poolError } = await db.from('profiles').select(PROFILE_COLUMNS).gte('age', MIN_AGE).limit(500)
+        if (poolError) throw poolError
+
+        const pool = shuffle(((rows || []) as unknown as ProfileForAI[]).filter(isReady).filter(p => !excluded.has(p.id))).slice(0, POOL_SIZE)
+
+        const noMatch = () => db.from('match_requests').update({ status: 'no_candidates' }).eq('id', requestId)
+        if (!pool.length) {
+            await noMatch()
+            return
+        }
+
+        const fill: Record<string, string> = {
+            REQUESTER: describeProfile((requester || { id: request.requester_id }) as unknown as ProfileForAI),
+            CONVERSATION: (request.conversation_history || [])
+                .map((m: { role: string; content: string }) => `${m.role === 'user' ? 'Them' : 'You'}: ${m.content}`).join('\n'),
+            CANDIDATES: pool.map((p, i) => `#${i + 1} ${describeProfile(p)}`).join('\n\n'),
+        }
+        const choice = await callGeminiJson<{ candidate: number; matchReason: string; introMessage: string }>({
+            prompt: MATCH_PROMPT.replace(/\{(REQUESTER|CONVERSATION|CANDIDATES)\}/g, (_, key) => fill[key]),
+            logPrefix: '[matchmaker]',
+            responseSchema: {
+                type: 'OBJECT',
+                properties: { candidate: { type: 'INTEGER' }, matchReason: { type: 'STRING' }, introMessage: { type: 'STRING' } },
+                required: ['candidate', 'matchReason', 'introMessage'],
+            },
+        })
+
+        if (choice.candidate === 0) {
+            await noMatch()
+            return
+        }
+        const match = pool[choice.candidate - 1]
+        if (!match) throw new Error('AI chose someone who is not on the list')
+
+        const { error: saveError } = await db.from('match_requests').update({
+            status: 'pending_approval',
+            matched_user_id: match.id,
+            match_reason: cleanHostMessage(choice.matchReason),
+            intro_message: cleanHostMessage(choice.introMessage),
+        }).eq('id', requestId)
+        if (saveError) throw saveError
+    } catch (err) {
+        console.error('[matchmaker] search failed:', err)
+        await db.from('match_requests')
+            .update({ status: 'error', error_message: 'Something interrupted the search. Please try again.' })
+            .eq('id', requestId)
+    }
+}
+
+/** Finished setting up, and an adult. */
+export const isReady = (p: ProfileForAI) =>
+    Boolean(p.first_name && (p.age ?? 0) >= MIN_AGE && p.identity_chips?.length)
+
+function shuffle<T>(items: T[]): T[] {
+    for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [items[i], items[j]] = [items[j], items[i]]
+    }
+    return items
+}

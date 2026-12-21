@@ -36,7 +36,6 @@ export default function MatchCard({ requestId, matchReason, requesterProfile, on
                 toast.success("You're connected! 🎉")
                 onResponded()
                 router.push(`/dashboard?conversationId=${result.conversationId}`)
-                router.refresh()
             } else {
                 toast.error(result.error || 'Something went wrong')
             }

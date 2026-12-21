@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { callGemini } from '@/lib/gemini'
+import { callGemini, parseJsonReply } from '@/lib/gemini'
+import { cleanHostMessage } from '@/lib/host-voice'
+import { interestsOf, describeProfile, PROFILE_COLUMNS, type ProfileForAI } from '@/lib/profile-context'
 
 // ─── Suggestion schema ─────────────────────────────────────────────────────
 
@@ -104,24 +106,24 @@ export async function GET(req: NextRequest) {
             let profileContext = ''
             const { data: myProfile } = await supabase
                 .from('profiles')
-                .select('first_name, interests, bio')
+                .select(PROFILE_COLUMNS)
                 .eq('id', user.id)
                 .single()
 
             if (myProfile) {
-                profileContext += `You (${myProfile.first_name}): interests=${(myProfile.interests || []).join(', ')}${myProfile.bio ? `, bio=${myProfile.bio}` : ''}`
+                profileContext += `You:\n${describeProfile(myProfile as unknown as ProfileForAI)}`
             }
 
             // Fetch partner's name + interests ONLY (no bio, to prevent data leaks)
             if (partnerIds.length > 0) {
                 const { data: partnerProfiles } = await supabase
                     .from('profiles')
-                    .select('first_name, interests')
+                    .select('id, first_name, interests, identity_chips')
                     .in('id', partnerIds)
 
                 if (partnerProfiles) {
                     const partnerContext = partnerProfiles
-                        .map(p => `${p.first_name}: interests=${(p.interests || []).join(', ')}`)
+                        .map(p => `${p.first_name}: interests=${interestsOf(p as ProfileForAI).join(', ')}`)
                         .join('\n')
                     profileContext += `\n${partnerContext}`
                 }
@@ -153,15 +155,11 @@ export async function GET(req: NextRequest) {
             raw = await callGemini({ systemPrompt: REPLY_PROMPT, prompt: `Recent chat:\n${chatLog}${styleNote}`, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
         }
 
-        console.log('[suggestions] Gemini raw:', raw)
-        // Sanitize literal newlines that Gemini occasionally emits unescaped inside strings
-        const sanitized = raw.replace(/"(?:[^"\\]|\\.)*"/g, m => m.replace(/\n/g, '\\n').replace(/\r/g, '\\r'))
-
         try {
-            const parsed = JSON.parse(sanitized)
-            return NextResponse.json({ suggestions: parsed.suggestions?.slice(0, 2) || [] })
+            const parsed = parseJsonReply<{ suggestions?: string[] }>(raw)
+            return NextResponse.json({ suggestions: (parsed.suggestions || []).map(s => cleanHostMessage(s)).filter(Boolean).slice(0, 2) })
         } catch (parseErr) {
-            console.error('[suggestions] Cleaned JSON parse failed:', parseErr, '\nSanitized payload:', sanitized)
+            console.error('[suggestions] Cleaned JSON parse failed:', parseErr)
             return NextResponse.json({ suggestions: [] })
         }
     } catch (err) {

@@ -64,7 +64,7 @@ export default function ProfilePage({ profile, requireSetup }: ProfileFormProps)
     const canGoNext = () => {
         switch (currentStep) {
             case 0:
-                return firstName.trim() && lastName.trim() && age && gender
+                return firstName.trim() && lastName.trim() && Number(age) >= 18 && gender
             case 1:
                 return true
             case 2:
@@ -133,7 +133,6 @@ export default function ProfilePage({ profile, requireSetup }: ProfileFormProps)
             if (result.success) {
                 toast.success('Profile saved! 🎉')
                 router.push('/dashboard')
-                router.refresh()
             } else {
                 toast.error(result.error || 'Something went wrong.')
             }
@@ -315,12 +314,15 @@ export default function ProfilePage({ profile, requireSetup }: ProfileFormProps)
                                                         value={age}
                                                         onChange={(e) => setAge(e.target.value)}
                                                         type="number"
-                                                        min="13"
+                                                        min="18"
                                                         max="120"
                                                         required
                                                         className="w-full p-4 bg-cream border border-sand rounded-2xl focus:bg-white focus:ring-2 focus:ring-rust/20 focus:border-rust text-charcoal font-medium transition-all outline-none"
                                                         placeholder="25"
                                                     />
+                                                    {age.length >= 2 && Number(age) < 18 && (
+                                                        <p className="text-xs text-rust ml-1">Kintsu is for people 18 and over.</p>
+                                                    )}
                                                 </div>
                                                 <div className="space-y-2">
                                                     <label className="text-xs font-bold uppercase tracking-widest text-charcoal ml-1">Gender</label>

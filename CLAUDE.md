@@ -41,3 +41,12 @@ cream (#F9F8F4), sand (#E8E6DF), rust (#D95D39), teal (#2B6B6E), mustard (#F0C41
 ### Spec Programming
 
 The spec directory contains documentation for the project's workflow, data models and other logic description. A human should be able to read this directory to understand the implementation logic without reading code. The documentation files should be as concise as possible (less than 300 lines) and broken down if needed. Every time a new feature is added, th spec documentations should also have corresponding update.
+
+## How the AI host works (read before touching it)
+
+- `lib/gemini.ts` is the only place that calls Gemini. Use `callGeminiJson` with a schema.
+- `lib/host-voice.ts` (`cleanHostMessage`) is the only door between the AI and a chat. Every AI line shown to people must pass through it. If it returns null, the host stays quiet.
+- `lib/host-workflow.ts` decides whether the host speaks. It runs in `after()`, so sending a message never waits for it. Free checks run before any AI call.
+- `lib/find-match.ts` picks matches. `lib/profile-context.ts` is how every feature describes a person to the AI. New profile fields go there once.
+- Prompt files may only contain `{{UPPERCASE}}` placeholders that the code fills in. A test enforces this.
+- `message_memory` is no longer written or read. The table can stay.

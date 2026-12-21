@@ -1,3 +1,5 @@
+> **Replaced.** This describes the first version. The current flow is in `lib/host-workflow.ts` and `CLAUDE.md`.
+
 # AI Interjections (Trio Cognitive Workflow)
 
 ## Purpose

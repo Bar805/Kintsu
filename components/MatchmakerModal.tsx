@@ -10,6 +10,8 @@ interface MatchmakerModalProps {
     isOpen: boolean
     onClose: () => void
     existingRequestId?: string | null
+    /** What was already said, when picking up an unfinished conversation */
+    history?: Message[]
     onSearchStarted?: () => void
 }
 
@@ -18,10 +20,10 @@ type Message = {
     content: string
 }
 
-export default function MatchmakerModal({ isOpen, onClose, existingRequestId, onSearchStarted }: MatchmakerModalProps) {
-    const [messages, setMessages] = useState<Message[]>([
-        { role: 'model', content: "Hey! Ready for a new connection?\n\nTell me, who are you looking to meet?" }
-    ])
+const GREETING: Message = { role: 'model', content: 'Who are you looking to meet?' }
+
+export default function MatchmakerModal({ isOpen, onClose, existingRequestId, history, onSearchStarted }: MatchmakerModalProps) {
+    const [messages, setMessages] = useState<Message[]>([GREETING, ...(history || [])])
     const [input, setInput] = useState('')
     const [loading, setLoading] = useState(false)
     const [requestId, setRequestId] = useState<string | null>(existingRequestId || null)
@@ -34,16 +36,13 @@ export default function MatchmakerModal({ isOpen, onClose, existingRequestId, on
         }
     }, [messages, loading])
 
-    // Reset when modal opens
+    // Pick up where they left off, or start fresh. Only on opening, so live updates don't wipe the chat.
     useEffect(() => {
-        if (isOpen && !existingRequestId) {
-            setMessages([
-                { role: 'model', content: "Hey! Ready for a new connection?\n\nTell me, who are you looking to meet?" }
-            ])
-            setRequestId(null)
-            setSearchStarted(false)
-        }
-    }, [isOpen, existingRequestId])
+        if (!isOpen) return
+        setMessages([GREETING, ...(existingRequestId ? history || [] : [])])
+        setRequestId(existingRequestId || null)
+        setSearchStarted(false)
+    }, [isOpen]) // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleSend = async () => {
         if (!input.trim() || loading || searchStarted) return
@@ -55,6 +54,13 @@ export default function MatchmakerModal({ isOpen, onClose, existingRequestId, on
         try {
             const result = await chatWithMatchmaker(userMsg, requestId || undefined)
             setRequestId(result.requestId)
+            if (result.failed) {
+                // Nothing was saved, so give them their words back to resend.
+                setMessages(prev => prev.slice(0, -1))
+                setInput(userMsg)
+                toast(result.reply)
+                return
+            }
             setMessages(prev => [...prev, { role: 'model', content: result.reply }])
 
             if (result.readyToSearch) {
@@ -67,7 +73,9 @@ export default function MatchmakerModal({ isOpen, onClose, existingRequestId, on
             }
         } catch (error) {
             console.error('Matchmaker error:', error)
-            setMessages(prev => [...prev, { role: 'model', content: "Sorry, I hit a snag. Try again?" }])
+            setMessages(prev => prev.slice(0, -1))
+            setInput(userMsg)
+            toast.error('That did not go through. Please send it again.')
         } finally {
             setLoading(false)
         }
@@ -189,7 +197,6 @@ export default function MatchmakerModal({ isOpen, onClose, existingRequestId, on
                                     onChange={(e) => setInput(e.target.value)}
                                     onKeyDown={handleKeyDown}
                                     placeholder="Type a message..."
-                                    disabled={loading}
                                     className="flex-1 bg-cream border border-sand rounded-full px-5 py-3 focus:outline-none focus:border-rust transition-all text-sm font-medium"
                                     autoFocus
                                 />

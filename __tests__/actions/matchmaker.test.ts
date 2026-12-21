@@ -1,244 +1,93 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { createQueryMock, createMockSupabaseClient } from '../mocks/supabase'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryDb, geminiReplies } from '../mocks/memory-db'
 
-// Helper to create a mock fetch response matching Gemini's structure
-function createGeminiResponse(textParts: string) {
-    return {
-        ok: true,
-        text: vi.fn().mockResolvedValue(JSON.stringify({
-            candidates: [
-                {
-                    content: {
-                        parts: [{ text: textParts }]
-                    }
-                }
-            ]
-        }))
-    }
+const state = vi.hoisted(() => ({ db: null as any, background: [] as (() => Promise<void>)[] }))
+vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
+vi.mock('@/utils/supabase/server', () => ({ createClient: async () => state.db }))
+vi.mock('next/server', () => ({ after: (fn: any) => { state.background.push(fn) } }))
+
+import { chatWithMatchmaker, getActiveMatchRequest } from '@/app/actions/matchmaker'
+import { findMatch } from '@/lib/find-match'
+
+const person = (id: string, extra = {}) => ({ id, first_name: id, age: 27, identity_chips: ['Foodie'], sliders: { social_battery: 10 }, ...extra })
+const PICK = { candidate: 1, matchReason: 'a\nb\nc', introMessage: 'Meet each other.' }
+
+function setup(profiles: any[], request: any, ...replies: any[]) {
+    state.background = []
+    state.db = createMemoryDb({
+        profiles, participants: [],
+        match_requests: request ? [{ id: 'r', requester_id: 'alex', declined_user_ids: [], conversation_history: [], ...request }] : [],
+    })
+    const ai = geminiReplies(...replies)
+    vi.stubGlobal('fetch', ai.fetchMock)
+    return ai
 }
+const saved = () => state.db.tables.match_requests[0]
 
-// Helper to create a rate limited response
-function createRateLimitResponse() {
-    return {
-        status: 429,
-        ok: false,
-        text: vi.fn().mockResolvedValue('Rate Limited')
-    }
-}
-
-
-// --- vi.hoisted() makes these available inside hoisted vi.mock factories ---
-const { mockClient, mockAdminClient } = vi.hoisted(() => {
-    const makeMock = () => {
-        let result: any = { data: null, error: null }
-        const query: any = {
-            from: vi.fn().mockReturnThis(),
-            select: vi.fn().mockReturnThis(),
-            insert: vi.fn().mockReturnThis(),
-            update: vi.fn().mockReturnThis(),
-            delete: vi.fn().mockReturnThis(),
-            eq: vi.fn().mockReturnThis(),
-            neq: vi.fn().mockReturnThis(),
-            in: vi.fn().mockReturnThis(),
-            not: vi.fn().mockReturnThis(),
-            order: vi.fn().mockReturnThis(),
-            limit: vi.fn().mockReturnThis(),
-            single: vi.fn(() => Promise.resolve(result)),
-            then: vi.fn((resolve: any) => resolve(result)),
-            mockResult(r: any) {
-                result = { ...r }
-                query.then = vi.fn((resolve: any) => resolve(result))
-                query.single = vi.fn(() => Promise.resolve(result))
-            },
-        }
-        return {
-            auth: {
-                getUser: vi.fn().mockResolvedValue({
-                    data: { user: { id: 'test-user-id', email: 'test@example.com' } },
-                    error: null,
-                }),
-                signOut: vi.fn().mockResolvedValue({ error: null }),
-            },
-            from: query.from,
-            _query: query,
-        }
-    }
-    return { mockClient: makeMock(), mockAdminClient: makeMock() }
+beforeEach(() => {
+    process.env.GOOGLE_API_KEY = 'k'
+    process.env.NEXT_PUBLIC_TRIO_USER_ID = 'host'
+    vi.spyOn(console, 'warn').mockImplementation(() => { })
+    vi.spyOn(console, 'error').mockImplementation(() => { })
 })
 
-// Mock the server-side Supabase client
-vi.mock('@/utils/supabase/server', () => ({
-    createClient: vi.fn().mockResolvedValue(mockClient),
-}))
-
-// Mock the raw Supabase client used for admin operations
-vi.mock('@supabase/supabase-js', () => ({
-    createClient: vi.fn(() => mockAdminClient),
-}))
-
-// Mock next/headers
-vi.mock('next/headers', () => ({
-    cookies: vi.fn().mockResolvedValue({
-        getAll: vi.fn().mockReturnValue([]),
-        set: vi.fn(),
-    }),
-}))
-
-vi.mock('next/cache', () => ({
-    revalidatePath: vi.fn(),
-}))
-
-import { chatWithMatchmaker, findMatch } from '@/app/actions/matchmaker'
-
-describe('matchmaker actions', () => {
-
-    let originalFetch: typeof global.fetch
-
-    beforeEach(() => {
-        vi.clearAllMocks()
-        process.env.GOOGLE_API_KEY = 'test-key'
-        process.env.NEXT_PUBLIC_TRIO_USER_ID = 'trio-id'
-
-        // Reset default auth
-        mockClient.auth.getUser.mockResolvedValue({
-            data: { user: { id: 'test-user-id', email: 'test@example.com' } },
-            error: null,
-        })
-
-        // Reset query chain defaults
-        mockClient._query.mockResult({ data: null, error: null })
-        mockAdminClient._query.mockResult({ data: null, error: null })
-
-        // Re-attach from to return the query chain
-        mockClient.from.mockImplementation(() => mockClient._query)
-        mockAdminClient.from.mockImplementation(() => mockAdminClient._query)
-
-        originalFetch = global.fetch
-        global.fetch = vi.fn()
+describe('the interview', () => {
+    it('always finishes by the third reply, even if the AI wants to keep asking', async () => {
+        const ai = setup([person('alex')], null, { reply: 'A?', enough: false }, { reply: 'B?', enough: false }, { reply: 'On it.', enough: false })
+        const first = await chatWithMatchmaker('a friend')
+        await chatWithMatchmaker('funny', first.requestId)
+        expect(state.background).toHaveLength(0)
+        const last = await chatWithMatchmaker('loves food', first.requestId)
+        expect(last.readyToSearch).toBe(true)
+        expect(saved().status).toBe('searching')
+        expect(saved().conversation_history).toHaveLength(6)
+        expect(state.background).toHaveLength(1)
+        expect(ai.prompts[0]).toContain('recharges alone')
     })
 
-    afterEach(() => {
-        global.fetch = originalFetch
+    it('switches to a backup model when the first is overloaded', async () => {
+        setup([person('alex')], { status: 'chatting' }, 503, { reply: 'Tell me more?', enough: false })
+        expect((await chatWithMatchmaker('hi', 'r')).reply).toBe('Tell me more?')
     })
 
-    describe('chatWithMatchmaker', () => {
-        it('correctly parses inner structure-enabled nested JSON text from Gemini', async () => {
-            const expectedInnerJson = { reply: "Hi there!", readyToSearch: false }
-
-            // Mock fetch to return the expected nested string format used by Structured Outputs 
-            vi.mocked(global.fetch).mockResolvedValueOnce(createGeminiResponse(
-                JSON.stringify(expectedInnerJson)
-            ) as unknown as Response)
-
-            // Setup mock DB for getMatchmakerHistory
-            mockClient.from.mockImplementation((table: string) => {
-                if (table === 'match_requests') {
-                    mockClient._query.mockResult({ data: { conversation_history: [] }, error: null })
-                }
-                return mockClient._query
-            })
-
-            const result = await chatWithMatchmaker("Hello", "req-123")
-
-            // Should successfully double-parse the payload and return the extracted reply string
-            expect(result.reply).toBe('Hi there!')
-            expect(result.readyToSearch).toBe(false)
-        })
-
-        it('returns fallback reply if Gemini returns garbage non-JSON text', async () => {
-            vi.mocked(global.fetch).mockResolvedValueOnce(createGeminiResponse(
-                "This is just normal text, totally unparseable"
-            ) as unknown as Response)
-
-            mockClient.from.mockImplementation((table: string) => {
-                if (table === 'match_requests') {
-                    mockClient._query.mockResult({ data: { conversation_history: [] }, error: null })
-                }
-                return mockClient._query
-            })
-
-            const result = await chatWithMatchmaker("Hello", "req-123")
-            expect(result.reply).toContain('moment')
-        })
-
-        it('returns fallback reply when hitting a 429 rate limit', async () => {
-            vi.useFakeTimers()
-
-            // Give it 3 rate limits in a row
-            vi.mocked(global.fetch)
-                .mockResolvedValueOnce(createRateLimitResponse() as unknown as Response)
-                .mockResolvedValueOnce(createRateLimitResponse() as unknown as Response)
-                .mockResolvedValueOnce(createRateLimitResponse() as unknown as Response)
-
-            mockClient.from.mockImplementation((table: string) => {
-                if (table === 'match_requests') {
-                    mockClient._query.mockResult({ data: { conversation_history: [] }, error: null })
-                }
-                return mockClient._query
-            })
-
-            // Should eventually return the gentle UI fallback message safely
-            const promise = chatWithMatchmaker("Hello", "req-123")
-
-            await vi.runAllTimersAsync()
-            const result = await promise
-
-            expect(result.reply).toContain('moment')
-
-            // Ensure It actually tried 3 times before giving up
-            expect(global.fetch).toHaveBeenCalledTimes(3)
-
-            vi.useRealTimers()
-        })
+    it.each([['garbage', ['not json']], ['an outage', [503, 503]]])('loses nothing on %s', async (_, replies) => {
+        setup([person('alex')], { status: 'chatting' }, ...replies)
+        const result = await chatWithMatchmaker('hi', 'r')
+        expect(result.failed).toBe(true)
+        expect(saved().conversation_history).toEqual([])
     })
 
-    describe('findMatch', () => {
-        it('correctly parses Match ID from nested Gemini Output payload', async () => {
-            const expectedInnerJson = {
-                matchId: "fake-match-uuid",
-                matchReason: "• Cool \n• Person \n• Tests",
-                introMessage: "Meet the clone!"
-            }
+    it('does not start a second search for a request that is already running', async () => {
+        setup([person('alex')], { status: 'searching' })
+        expect((await chatWithMatchmaker('hi', 'r')).readyToSearch).toBe(true)
+        expect(state.background).toHaveLength(0)
+    })
+})
 
-            vi.mocked(global.fetch).mockResolvedValueOnce(createGeminiResponse(
-                JSON.stringify(expectedInnerJson)
-            ) as unknown as Response)
+describe('choosing a match', () => {
+    const request = { status: 'searching', conversation_history: [{ role: 'user', content: 'a friend' }] }
 
-            mockClient.from.mockImplementation((table: string) => {
-                if (table === 'profiles') {
-                    // Pass DB user checks
-                    mockClient._query.mockResult({ data: [{ id: 'fake-match-uuid', first_name: 'Clone' }], error: null })
-                } else if (table === 'match_requests') {
-                    mockClient._query.mockResult({ data: { id: "req-123" }, error: null })
-                }
-                return mockClient._query
-            })
-
-            mockAdminClient.from.mockImplementation((table: string) => {
-                if (table === 'match_requests') {
-                    mockAdminClient._query.mockResult({
-                        data: {
-                            id: "req-123",
-                            status: "searching",
-                            requester_id: "test-user-id",
-                            conversation_history: [{ role: "user", content: "testing" }]
-                        },
-                        error: null
-                    })
-                } else if (table === 'participants') {
-                    mockAdminClient._query.mockResult({ data: [], error: null })
-                } else if (table === 'profiles') {
-                    // Pass DB user checks
-                    mockAdminClient._query.mockResult({ data: [{ id: 'fake-match-uuid', first_name: 'Clone' }], error: null })
-                }
-
-                return mockAdminClient._query
-            })
-
-            await findMatch("req-123")
-
-            expect(mockAdminClient.from).toHaveBeenCalledWith('match_requests')
-        })
+    it('never offers the host, minors, unfinished profiles or people already declined', async () => {
+        const ai = setup([
+            person('alex'), person('host', { age: 99 }), person('kid', { age: 16 }),
+            person('blank', { identity_chips: [] }), person('no'), person('maya', { sliders: { conversation: 90 } }),
+        ], { ...request, declined_user_ids: ['no'] }, PICK)
+        await findMatch('r')
+        expect(saved()).toMatchObject({ status: 'pending_approval', matched_user_id: 'maya' })
+        expect(ai.prompts[0]).toContain('more of a storyteller')
+        expect(ai.prompts[0]).toContain('recharges alone') // the person asking is considered too
+        expect(ai.prompts[0]).not.toContain('#2')
     })
 
+    it('says so when nobody fits, and the person sees it', async () => {
+        setup([person('alex'), person('maya')], request, { ...PICK, candidate: 0 })
+        await findMatch('r')
+        expect((await getActiveMatchRequest())?.status).toBe('no_candidates')
+    })
+
+    it('shows an error instead of searching forever', async () => {
+        setup([person('alex'), person('maya')], request, 503, 503)
+        await findMatch('r')
+        expect(saved().status).toBe('error')
+    })
 })

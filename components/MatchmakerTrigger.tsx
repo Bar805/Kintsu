@@ -129,11 +129,10 @@ export default function MatchmakerTrigger() {
     if (isPending) {
         return (
             <>
-                <motion.button
-                    onClick={() => setIsOpen(true)}
+                <motion.div
                     initial={{ opacity: 0, y: 10 }}
                     animate={{ opacity: 1, y: 0 }}
-                    className="w-full bg-charcoal text-white rounded-3xl p-6 text-left shadow-lg hover:shadow-xl transition-all group"
+                    className="w-full bg-charcoal text-white rounded-3xl p-6 text-left shadow-lg"
                 >
                     <div className="flex justify-between items-start mb-4">
                         <div className="w-12 h-12 bg-mustard rounded-full flex items-center justify-center">
@@ -147,8 +146,9 @@ export default function MatchmakerTrigger() {
                             : "Waiting for your match to respond."
                         }
                     </p>
-                </motion.button>
+                </motion.div>
 
+                {/* Same place in the tree as below, so an open chat stays open and its last message can be read */}
                 <MatchmakerModal
                     isOpen={isOpen}
                     onClose={() => setIsOpen(false)}
@@ -176,7 +176,7 @@ export default function MatchmakerTrigger() {
                 </div>
                 <h2 className="text-2xl font-bold mb-1 text-charcoal">No Matches Found</h2>
                 <p className="text-sm text-gray-500 font-medium">
-                    Try a different type of connection.
+                    Nobody is quite right yet. Ask for someone a little different, or try again soon.
                 </p>
             </button>
         )
@@ -204,6 +204,7 @@ export default function MatchmakerTrigger() {
                 isOpen={isOpen}
                 onClose={() => setIsOpen(false)}
                 existingRequestId={isChatting ? activeRequest?.id : null}
+                history={isChatting ? activeRequest?.conversation_history : undefined}
                 onSearchStarted={handleSearchStarted}
             />
         </>

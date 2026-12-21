@@ -2,7 +2,10 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
-import { callGemini } from '@/lib/gemini'
+import { after } from 'next/server'
+import { callGeminiJson } from '@/lib/gemini'
+import { cleanHostMessage } from '@/lib/host-voice'
+import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 
 // ─── Helper: Admin client ────────────────────────────────────────────────────
 
@@ -122,11 +125,12 @@ export async function generateMeetupSuggestion(
     if (!participants) return null
 
     const userIds = participants.map(p => p.user_id)
-    const { data: profiles } = await supabase
+    const { data: profileRows } = await supabase
         .from('profiles')
-        .select('id, first_name, interests, bio')
+        .select(PROFILE_COLUMNS)
         .in('id', userIds)
 
+    const profiles = (profileRows || []) as unknown as ProfileForAI[]
     const trioId = process.env.NEXT_PUBLIC_TRIO_USER_ID
     const chatLog = messages
         .reverse()
@@ -137,9 +141,7 @@ export async function generateMeetupSuggestion(
         })
         .join('\n')
 
-    const profileInfo = profiles?.map(p =>
-        `${p.first_name}: interests=${(p.interests || []).join(', ')}, bio=${p.bio || 'N/A'}`
-    ).join('\n') || ''
+    const profileInfo = profiles.map(describeProfile).join('\n\n')
 
     try {
         // ── STAGE 1: Extract search queries from conversation ───────────
@@ -159,7 +161,7 @@ export async function generateMeetupSuggestion(
             required: ["queries", "locationContext"]
         }
 
-        const searchRaw = await callGemini(
+        const searchResult = await callGeminiJson<{ queries: string[]; locationContext: string }>(
             {
                 systemPrompt: MEETUP_SEARCH_PROMPT,
                 prompt: `Profiles:\n${profileInfo}\n\nRecent chat:\n${chatLog}`,
@@ -167,8 +169,6 @@ export async function generateMeetupSuggestion(
                 logPrefix: '[meetup]',
             }
         )
-        const searchSanitized = searchRaw.replace(/"(?:[^"\\]|\\.)*"/g, m => m.replace(/\n/g, '\\n').replace(/\r/g, '\\r'))
-        const searchResult = JSON.parse(searchSanitized) as { queries: string[]; locationContext: string }
 
         console.log('[meetup] Stage 1 — search queries:', searchResult)
 
@@ -210,7 +210,7 @@ export async function generateMeetupSuggestion(
             required: ["message"]
         }
 
-        const synthRaw = await callGemini(
+        const synthResult = await callGeminiJson<{ message: string }>(
             {
                 systemPrompt: MEETUP_SYNTHESIZE_PROMPT,
                 prompt: `Profiles:\n${profileInfo}\n\nRecent chat:\n${chatLog}\n\nVERIFIED VENUES:\n${venueListForAI}`,
@@ -218,11 +218,9 @@ export async function generateMeetupSuggestion(
                 logPrefix: '[meetup]',
             }
         )
-        const synthSanitized = synthRaw.replace(/"(?:[^"\\]|\\.)*"/g, m => m.replace(/\n/g, '\\n').replace(/\r/g, '\\r'))
-        const synthResult = JSON.parse(synthSanitized) as { message: string }
 
         const result: MeetupSuggestion = {
-            message: synthResult.message,
+            message: cleanHostMessage(synthResult.message) ?? 'It sounds like this one should continue in person. Two places that might suit you both:',
             places: verifiedPlaces,
         }
 
@@ -254,15 +252,23 @@ export async function generateMeetupSuggestion(
     }
 }
 
+/** The admin client ignores access rules, so every action must check this first. */
+async function requireMember(conversationId: string): Promise<string> {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) throw new Error('Unauthorized')
+    const { data } = await supabase.from('participants').select('user_id')
+        .eq('conversation_id', conversationId).eq('user_id', user.id).single()
+    if (!data) throw new Error('Not your conversation')
+    return user.id
+}
+
 // ─── 3. Mark Interested ─────────────────────────────────────────────────────
 
 export async function markInterested(
     conversationId: string
 ): Promise<{ interested: boolean }> {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) throw new Error('Unauthorized')
-
+    const userId = await requireMember(conversationId)
     const admin = getAdminClient()
 
     // Get current conversation state
@@ -275,11 +281,11 @@ export async function markInterested(
     if (!conv) throw new Error('Conversation not found')
 
     const currentIds: string[] = conv.interested_user_ids || []
-    const isCurrentlyInterested = currentIds.includes(user.id)
+    const isCurrentlyInterested = currentIds.includes(userId)
 
     if (isCurrentlyInterested) {
         // ── TOGGLE OFF ──
-        const newIds = currentIds.filter(id => id !== user.id)
+        const newIds = currentIds.filter(id => id !== userId)
         const updatePayload: any = { interested_user_ids: newIds }
 
         // If meetup hasn't been sent yet, cancel the trigger
@@ -295,7 +301,7 @@ export async function markInterested(
         return { interested: false }
     } else {
         // ── TOGGLE ON ──
-        const newIds = [...currentIds, user.id]
+        const newIds = [...currentIds, userId]
         const updatePayload: any = { interested_user_ids: newIds }
 
         let shouldTriggerMeetup = false
@@ -313,9 +319,7 @@ export async function markInterested(
 
         if (shouldTriggerMeetup) {
             // Fire in background
-            generateMeetupSuggestion(conversationId).catch(err =>
-                console.error('Immediate Meetup suggestion error:', err)
-            )
+            after(() => generateMeetupSuggestion(conversationId))
         }
 
         return { interested: true }
@@ -335,10 +339,7 @@ export interface ConversationMeta {
 export async function getConversationMeta(
     conversationId: string
 ): Promise<ConversationMeta> {
-    const supabase = await createClient()
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) throw new Error('Unauthorized')
-
+    const userId = await requireMember(conversationId)
     const admin = getAdminClient()
 
     const { data: conv, error } = await admin
@@ -361,7 +362,7 @@ export async function getConversationMeta(
 
     return {
         timerExpiresAt: conv.timer_expires_at,
-        isInterested: (conv.interested_user_ids || []).includes(user.id),
+        isInterested: (conv.interested_user_ids || []).includes(userId),
         meetupSuggested: conv.meetup_suggested || false,
         isActive: conv.is_active ?? true,
         userIdsWhoMessaged: conv.user_ids_who_messaged || [],

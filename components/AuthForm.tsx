@@ -2,7 +2,7 @@
 
 import { createClient } from '@/utils/supabase/client'
 import { useRouter } from 'next/navigation'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Sparkles } from 'lucide-react'
 import { motion, AnimatePresence } from 'framer-motion'
@@ -13,8 +13,16 @@ export default function AuthForm() {
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
     const [loading, setLoading] = useState(false)
+    const [notice, setNotice] = useState('')
     const router = useRouter()
     const supabase = createClient()
+
+    // Messages for people arriving from the email link
+    useEffect(() => {
+        const link = new URLSearchParams(window.location.search).get('link')
+        if (link === 'confirmed') setNotice('Your email is confirmed. Sign in to continue.')
+        if (link === 'expired') setNotice('That link has expired. Sign in, or sign up again for a new one.')
+    }, [])
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault()
@@ -65,6 +73,10 @@ export default function AuthForm() {
                     </h1>
                     <p className="text-gray-500 text-sm mt-1">Your social catalyst</p>
                 </div>
+
+                {notice && (
+                    <p role="status" className="mb-6 text-sm text-center text-charcoal">{notice}</p>
+                )}
 
                 <form onSubmit={handleSubmit} className="space-y-4">
                     <div>

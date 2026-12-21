@@ -50,11 +50,10 @@ vi.mock('@supabase/supabase-js', () => ({
     createClient: vi.fn(() => mockAdminClient),
 }))
 
-// Mock the AI modules
-vi.mock('@/app/actions/ai', () => ({
-    evaluateConversationState: vi.fn().mockResolvedValue(false),
-    generateTrioResponse: vi.fn().mockResolvedValue(false),
-}))
+// The host runs after the reply is sent
+const { runHostWorkflow } = vi.hoisted(() => ({ runHostWorkflow: vi.fn() }))
+vi.mock('@/lib/host-workflow', () => ({ runHostWorkflow }))
+vi.mock('next/server', () => ({ after: vi.fn() }))
 
 vi.mock('@/app/actions/chat-suggestions', () => ({
     generateMeetupSuggestion: vi.fn().mockResolvedValue(null),
@@ -192,6 +191,8 @@ describe('chat actions', () => {
 
             expect(result).toBe(true)
             expect(mockClient.from).toHaveBeenCalledWith('messages')
+            // The sender never waits for the AI
+            expect(runHostWorkflow).not.toHaveBeenCalled()
         })
     })
 })

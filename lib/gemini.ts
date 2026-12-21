@@ -1,132 +1,95 @@
-const FALLBACK_MODELS = [
-    'gemini-2.5-flash',
-    'gemini-2.5-pro',
-    'gemini-3-flash-preview',
-    'gemini-3.1-pro-preview',
-] as const
-
-const MAX_RETRIES = 3
+/** Tried in order. The 2.5 models are closed to new Google accounts, so don't go back to them. */
+const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const
+/** Overridden only by the end-to-end test, which answers with a stand-in AI. */
+export const GEMINI_URL = process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta'
+const ATTEMPTS_PER_MODEL = 2
+const TIMEOUT_MS = 20_000
 
 export interface GeminiCallOptions {
-    /** System instruction text */
     systemPrompt?: string
-    /** User/content prompt text */
-    prompt: string
-    /** JSON response schema (for structured output) */
-    responseSchema?: any
-    /** Response MIME type (defaults to "application/json") */
+    prompt?: string
+    /** Alternating chat turns, used instead of `prompt` */
+    history?: { role: 'user' | 'model'; content: string }[]
+    responseSchema?: object
     responseMimeType?: string
-    /** Temperature (defaults to 0.9) */
     temperature?: number
-    /** Console log prefix for debugging */
     logPrefix?: string
 }
 
-interface GeminiRequestBody {
-    system_instruction?: { parts: [{ text: string }] }
-    contents: { role?: string; parts: [{ text: string }] }[]
-    generationConfig: {
-        temperature: number
-        responseMimeType: string
-        responseSchema?: any
-    }
-}
+const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms))
 
-/**
- * Call Gemini API with model fallback on 503/429 errors.
- *
- * Tries models in order: gemini-2.5-flash → gemini-2.5-pro → gemini-3-flash-preview → gemini-3.1-pro-preview.
- * For 429 (rate limit), retries same model with exponential backoff up to 3 times before falling back.
- * For 503 (service unavailable) and other transient errors, immediately falls back to next model.
- */
+/** Calls Gemini, moving to the next model when one is busy, slow or unavailable. */
 export async function callGemini(options: GeminiCallOptions): Promise<string> {
     const {
-        systemPrompt,
-        prompt,
-        responseSchema,
+        systemPrompt, prompt, history, responseSchema,
         responseMimeType = 'application/json',
-        temperature = 0.9,
+        temperature,
         logPrefix = '[gemini]',
     } = options
 
     const apiKey = process.env.GOOGLE_API_KEY
     if (!apiKey) throw new Error('GOOGLE_API_KEY not set')
 
-    const body: GeminiRequestBody = {
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+    const contents = history
+        ? history.map(m => ({ role: m.role, parts: [{ text: m.content || ' ' }] }))
+        : [{ role: 'user', parts: [{ text: prompt || '' }] }]
+
+    const body = JSON.stringify({
+        contents,
+        ...(systemPrompt ? { system_instruction: { parts: [{ text: systemPrompt }] } } : {}),
         generationConfig: {
-            temperature,
             responseMimeType,
+            thinkingConfig: { thinkingLevel: 'low' },
+            ...(temperature !== undefined ? { temperature } : {}),
             ...(responseSchema ? { responseSchema } : {}),
         },
-    }
+    })
 
-    if (systemPrompt) {
-        body.system_instruction = { parts: [{ text: systemPrompt }] }
-    }
-
-    for (const model of FALLBACK_MODELS) {
-        for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
-            const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`
-
-            let res: Response
+    for (const model of MODELS) {
+        for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt++) {
             try {
-                res = await fetch(url, {
+                const res = await fetch(`${GEMINI_URL}/models/${model}:generateContent`, {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body),
+                    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
+                    body,
+                    signal: AbortSignal.timeout(TIMEOUT_MS),
                 })
-            } catch (fetchErr) {
-                console.warn(`${logPrefix} Network error with ${model} (attempt ${attempt + 1}/${MAX_RETRIES}):`, fetchErr)
-                if (attempt < MAX_RETRIES - 1) {
-                    await sleep(Math.pow(2, attempt + 1) * 1000)
+
+                if (res.status === 429 && attempt < ATTEMPTS_PER_MODEL - 1) {
+                    await sleep(1000)
                     continue
                 }
-                break // try next model
-            }
+                if (!res.ok) {
+                    console.warn(`${logPrefix} ${model} returned ${res.status}:`, (await res.text()).slice(0, 200))
+                    break
+                }
 
-            // 429: retry same model with backoff
-            if (res.status === 429) {
-                const wait = Math.pow(2, attempt + 1) * 1000
-                console.warn(`${logPrefix} Rate limited on ${model} (attempt ${attempt + 1}/${MAX_RETRIES}), retrying in ${wait}ms`)
-                await sleep(wait)
-                continue
-            }
-
-            // 503 or other server error: fall back to next model
-            if (!res.ok) {
-                const errText = await res.text()
-                console.warn(`${logPrefix} ${model} returned ${res.status}, trying next model. Body: ${errText.slice(0, 200)}`)
-                break // try next model
-            }
-
-            // Success path
-            const textRaw = await res.text()
-            let data
-            try {
-                data = JSON.parse(textRaw)
-            } catch {
-                console.error(`${logPrefix} Invalid JSON from ${model}. Raw:`, textRaw.slice(0, 300))
-                break // try next model
-            }
-
-            const innerText = data?.candidates?.[0]?.content?.parts?.[0]?.text
-            if (!innerText) {
-                console.warn(`${logPrefix} Empty response from ${model}, trying next model`)
+                const data = JSON.parse(await res.text())
+                // Parts marked `thought` are the model's private reasoning and must never be used.
+                const text = (data?.candidates?.[0]?.content?.parts || [])
+                    .filter((p: { thought?: boolean }) => !p.thought)
+                    .map((p: { text?: string }) => p.text || '')
+                    .join('')
+                if (text) return text
+                console.warn(`${logPrefix} ${model} returned nothing`)
+            } catch (err) {
+                console.warn(`${logPrefix} ${model} failed:`, err instanceof Error ? err.message : err)
                 break
             }
-
-            if (model !== FALLBACK_MODELS[0]) {
-                console.log(`${logPrefix} Succeeded with fallback model ${model}`)
-            }
-
-            return innerText
         }
     }
 
-    throw new Error(`All Gemini models failed (${FALLBACK_MODELS.join(', ')})`)
+    throw new Error('All Gemini models failed')
 }
 
-function sleep(ms: number): Promise<void> {
-    return new Promise(r => setTimeout(r, ms))
+/** Reads a JSON reply, tolerating code fences and raw line breaks inside strings. */
+export function parseJsonReply<T>(raw: string): T {
+    const unfenced = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '')
+    const safe = unfenced.replace(/"(?:[^"\\]|\\.)*"/g, s => s.replace(/\n/g, '\\n').replace(/\r/g, '\\r'))
+    return JSON.parse(safe) as T
+}
+
+/** Like callGemini, but always returns data in the requested shape, or throws. */
+export async function callGeminiJson<T>(options: GeminiCallOptions & { responseSchema: object }): Promise<T> {
+    return parseJsonReply<T>(await callGemini(options))
 }
