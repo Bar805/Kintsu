@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
                 ? `User profiles:\n${profileContext}\n\nGenerate 2 icebreaker opening messages for You to send.`
                 : 'Generate 2 natural icebreaker opening messages.'
 
-            raw = await callGemini({ systemPrompt: ICEBREAKER_PROMPT, prompt: userPrompt, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
+            raw = await callGemini({ fast: true, systemPrompt: ICEBREAKER_PROMPT, prompt: userPrompt, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
         } else {
             // ── REPLY MODE ───────────────────────────────────────────────────
             const orderedMessages = [...(messages || [])].reverse()
@@ -152,7 +152,7 @@ export async function GET(req: NextRequest) {
                 ? `\n\nUser's previous messages for style reference:\n${userOwnMessages.slice(-5).map(m => `- "${m}"`).join('\n')}`
                 : ''
 
-            raw = await callGemini({ systemPrompt: REPLY_PROMPT, prompt: `Recent chat:\n${chatLog}${styleNote}`, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
+            raw = await callGemini({ fast: true, systemPrompt: REPLY_PROMPT, prompt: `Recent chat:\n${chatLog}${styleNote}`, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
         }
 
         try {

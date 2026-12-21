@@ -113,6 +113,7 @@ export async function continueStory(answers: string[]): Promise<{ question?: str
     if (said.length < STORY_QUESTIONS.length) {
         try {
             const { question } = await callGeminiJson<{ question: string }>({
+                fast: true,
                 logPrefix: '[profile]',
                 responseSchema: { type: 'OBJECT', properties: { question: { type: 'STRING' } }, required: ['question'] },
                 prompt: `You are Kintsu, a warm friend who introduces people. You are getting to know someone.
@@ -124,7 +125,7 @@ You asked: "${STORY_QUESTIONS[0]}"
 They said: "${said[0]}"
 
 React to something specific they said in a few words, then ask ONE short question that would help you introduce them:
-something about how they like spending time with people. Two short sentences in total. No exclamation marks. Don't mention the profile.`,
+something about how they like spending time with people. Two short sentences in total. Calm and warm, easy on praise and exclamation marks. Don't mention the profile.`,
             })
             return { question: cleanHostMessage(question, 240) ?? STORY_QUESTIONS[1] }
         } catch {

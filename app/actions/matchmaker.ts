@@ -6,6 +6,7 @@ import { callGeminiJson } from '@/lib/gemini'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 import { getAdminClient } from '@/lib/supabase-admin'
+import { acceptMatch } from '@/lib/accept-match'
 import { findMatch } from '@/lib/find-match'
 import { INTENTS, intentOf, readOpenTo, writeOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
 import type { Dials } from '@/types/database'
@@ -48,12 +49,23 @@ THE PERSON YOU'RE TALKING TO:
 {PROFILE}
 
 RULES:
-- One or two short sentences. Sound like a thoughtful friend, not a form.
-- Respond to what they actually said before asking anything.
+- One or two short sentences, 30 words at most. Sound like a thoughtful friend, not a form.
+- Pick up on what they actually said, in a few plain words, before asking anything.
+- Calm, warm and a little dry. Talk like someone who is interested, not someone selling something. Go easy on praise and exclamation marks.
+- Use what you know about them only to avoid silly questions. Never comment on their personality.
 - Never ask something they already answered, or that is in their profile.
 - For a date, make sure you know roughly what age suits them.
 - Never name or promise specific people, or say how many there are.
 - You already asked them: "{QUESTION}"
+
+HOW YOU SOUND (examples of tone only, never reuse the lines):
+They say: "Someone to go to concerts with."
+Not you: "Concerts are such a blast, especially with your energy! What kind of music do you love?"
+You: "Good, that's better with company. Loud and sweaty, or somewhere with chairs?"
+They say: "I want to get back into climbing but I'm rusty."
+Not you: "That sounds amazing! I love that for you!"
+You: "Rusty is fine. Would you rather someone at your level, or someone who can show you?"
+Closing: "Someone patient who climbs on weekday evenings. I'll look, and I'll be in touch."
 
 THIS REPLY:
 {STEP}
@@ -161,6 +173,9 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
     const adminClient = getAdminClient()
     let request: MatchRequest | null = null
 
+    // Fetched while the request loads, to save a round trip
+    const profileQuery = supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', user.id).single().then(r => r)
+
     if (requestId) {
         const { data } = await supabase
             .from('match_requests')
@@ -194,7 +209,7 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
     const isLast = history.filter(m => m.role === 'model').length >= INTERVIEW_TURNS - 1
 
     try {
-        const { data: profile } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', user.id).single()
+        const { data: profile } = await profileQuery
 
         const fill: Record<string, string> = {
             PROFILE: profile ? describeProfile(profile as unknown as ProfileForAI) : 'Unknown',
@@ -202,6 +217,7 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
             QUESTION: kind ? INTENTS[kind].question : 'Who are you looking to meet?',
         }
         const answer = await callGeminiJson<{ reply: string; enough: boolean }>({
+            fast: true,
             systemPrompt: INTERVIEW_PROMPT.replace(/\{(PROFILE|STEP|QUESTION)\}/g, (_, key) => fill[key]),
             history,
             logPrefix: '[matchmaker]',
@@ -252,9 +268,9 @@ export async function respondToMatch(
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { success: false, error: 'Unauthorized' }
 
-    const adminClient = getAdminClient()
+    if (accepted) return acceptMatch(requestId, user.id)
 
-    // Load the request
+    const adminClient = getAdminClient()
     const { data: request } = await adminClient
         .from('match_requests')
         .select('*')
@@ -262,92 +278,25 @@ export async function respondToMatch(
         .eq('matched_user_id', user.id)
         .eq('status', 'pending_approval')
         .single()
-
     if (!request) return { success: false, error: 'This one was just answered or withdrawn.' }
 
-    if (accepted) {
-        // Claim it first, so a double tap can't open two conversations
-        const { data: claimed } = await adminClient.from('match_requests').update({ status: 'accepted' })
-            .eq('id', requestId).eq('status', 'pending_approval').select('id')
-        if (!claimed?.length) return { success: false, error: 'This one was just answered or withdrawn.' }
+    // Declined — add to declined list, try again
+    const declinedIds = [...(request.declined_user_ids || []), user.id]
 
-        // Create conversation
-        const trioId = process.env.NEXT_PUBLIC_TRIO_USER_ID
+    await adminClient
+        .from('match_requests')
+        .update({
+            status: 'searching',
+            matched_user_id: null,
+            match_reason: null,
+            declined_user_ids: declinedIds,
+        })
+        .eq('id', requestId)
 
-        const { data: conversation, error: convError } = await adminClient
-            .from('conversations')
-            .insert({
-                is_active: true,
-                timer_expires_at: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-                user_ids_who_messaged: [],
-            })
-            .select()
-            .single()
+    // Try to find next match
+    after(() => findMatch(requestId))
 
-        if (convError || !conversation) {
-            await adminClient.from('match_requests').update({ status: 'pending_approval' }).eq('id', requestId)
-            return { success: false, error: 'That didn’t work. Please try again.' }
-        }
-
-        // Add participants
-        await adminClient
-            .from('participants')
-            .insert([
-                { conversation_id: conversation.id, user_id: request.requester_id },
-                { conversation_id: conversation.id, user_id: user.id }
-            ])
-
-        // Use the intro message that was already generated during matching
-        // Fallback to a default if somehow missing
-        const introMessage = request.intro_message || "I had a feeling you two would get on. Enjoy getting to know each other."
-
-        // Post intro message from Kintsu
-        if (trioId) {
-            const { data: messageData, error: msgError } = await adminClient
-                .from('messages')
-                .insert({
-                    conversation_id: conversation.id,
-                    sender_id: trioId,
-                    content: introMessage,
-                    is_ai_generated: true,
-                })
-                .select()
-
-            if (msgError) {
-                console.error('[matchmaker] Error inserting intro message:', msgError)
-            } else {
-                console.log('[matchmaker] Intro message sent successfully:', messageData)
-            }
-        } else {
-            console.error('[matchmaker] NEXT_PUBLIC_TRIO_USER_ID not set - cannot send intro message')
-        }
-
-        // Update request status
-        await adminClient
-            .from('match_requests')
-            .update({ conversation_id: conversation.id })
-            .eq('id', requestId)
-
-        return { success: true, conversationId: conversation.id }
-    } else {
-        // Declined — add to declined list, try again
-        const declinedIds = [...(request.declined_user_ids || []), user.id]
-
-        await adminClient
-            .from('match_requests')
-            .update({
-                status: 'searching',
-                matched_user_id: null,
-                match_reason: null,
-                declined_user_ids: declinedIds,
-            })
-            .eq('id', requestId)
-
-        // Try to find next match
-        after(() => findMatch(requestId))
-
-        return { success: true }
-    }
+    return { success: true }
 }
 
 // ─── 6. cancelRequest ────────────────────────────────────────────────────────

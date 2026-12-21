@@ -29,6 +29,7 @@ const ai = async ({ generationConfig, system_instruction }) => {
     if (fields.includes('enough')) return { reply: system_instruction.parts[0].text.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
     if (fields.includes('question')) return { question: 'Bread is a good answer. Who gets the first slice?' }
     if (fields.includes('candidate')) return { candidate: 1, matchReason: 'You both cook to unwind, and you both take it a little too seriously.', introMessage: 'Alex, Maya, you both take food seriously.' }
+    if (fields.includes('text')) return { text: 'depends, who is cooking' }
     if (fields.includes('suggestions')) return { suggestions: ['Best meal this year?', 'Do you cook?'] }
     if (fields.includes('score')) return [{ idea: 1, reasoning: 'good', score: 5 }]
     if (fields.includes('message')) {
@@ -55,7 +56,7 @@ const app = spawn('npx', ['next', 'dev', '-p', '3100'], {
     detached: true, stdio: process.env.E2E_LOGS ? 'inherit' : 'ignore',
     env: {
         ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${BACKEND}`, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon',
-        SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_API_KEY: 'fake', GEMINI_URL: `http://127.0.0.1:${BACKEND}/gemini`, NEXT_PUBLIC_TRIO_USER_ID: HOST, COGNITIVE_MODE: '',
+        SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_API_KEY: 'fake', GEMINI_URL: `http://127.0.0.1:${BACKEND}/gemini`, NEXT_PUBLIC_TRIO_USER_ID: HOST, COGNITIVE_MODE: '', PRACTICE_WAIT_MS: '1200',
     },
 })
 let browser
@@ -297,6 +298,37 @@ try {
         await alex.click('button:has-text("Ask again")')
         await alex.getByText('Who would you like to meet?').waitFor()
         await shot(alex, '08-home')
+    })
+
+    await step('one person can practice the whole way through alone', async () => {
+        await alex.goto(`${APP}/dashboard`)
+        await alex.click('text=Add practice people')
+        await alex.getByText('They say yes, write back').waitFor()
+        await shot(alex, '20-practice')
+        await alex.click('role=button[name="A friend"]')
+        for (const text of ['drinks', 'food', 'talk']) { await say(alex, text); await alex.waitForTimeout(900) }
+        await alex.click('button:has-text("Sounds good")')
+        await until(() => db.conversations.length === 2, 'the practice person to say yes')
+        const chat = db.conversations[1].id
+        const partner = db.participants.find(p => p.conversation_id === chat && p.user_id !== ALEX).user_id
+        assert.equal(db.profiles.find(p => p.id === partner).last_name, '(practice)', 'nobody real is asked while practicing')
+        await alex.goto(`${APP}/dashboard?conversationId=${chat}`)
+        await alex.waitForTimeout(600)
+        await say(alex, 'hungry?')
+        await until(() => db.messages.some(m => m.conversation_id === chat && m.sender_id === partner), 'the practice person to write back')
+        await alex.reload()
+        await alex.click('button:has-text("I would")')
+        await until(() => db.messages.some(m => m.conversation_id === chat && m.content.startsWith('You both said')), 'Kintsu to say you both would') // no maps here, so no places
+
+        await alex.goto(`${APP}/dashboard`)
+        await alex.click('text=Have someone ask to meet me')
+        await until(() => db.match_requests.some(r => r.matched_user_id === ALEX && r.status === 'pending_approval'), 'someone to ask')
+        await alex.reload()
+        await alex.getByText('would like to meet you').waitFor()
+        await alex.click('text=Remove practice people')
+        await alex.click('text=Yes, remove them')
+        await alex.getByText('Add practice people').waitFor()
+        assert(!db.profiles.some(p => p.last_name === '(practice)') && db.conversations.length === 1 && db.profiles.some(p => p.id === MAYA))
     })
 
     await step('a used-up email link explains itself instead of showing an error page', async () => {

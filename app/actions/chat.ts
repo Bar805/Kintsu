@@ -5,6 +5,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { ConversationWithDetails, Dials, Message, Participant } from '@/types/database'
 import { after } from 'next/server'
+import { practicePartner, practiceReply } from '@/lib/practice'
 import { runHostWorkflow } from '@/lib/host-workflow'
 
 export async function getConversations(): Promise<ConversationWithDetails[]> {
@@ -251,7 +252,18 @@ export async function sendMessage(conversationId: string, content: string, id?: 
     }
 
     // The message is delivered. The host thinks about it afterwards, so nobody waits.
-    if (inserted?.id) after(() => runHostWorkflow(conversationId, inserted.id))
+    if (inserted?.id) {
+        after(async () => {
+            const partner = await practicePartner(conversationId, user.id)
+            // Practice people write back. Asking Kintsu something directly is for Kintsu to answer.
+            if (partner && !/\bkintsu\b/i.test(content)) {
+                const reply = await practiceReply(conversationId, inserted.id, partner).catch(err => { console.error('[practice]', err); return null })
+                if (reply) await runHostWorkflow(conversationId, reply)
+                return
+            }
+            await runHostWorkflow(conversationId, inserted.id)
+        })
+    }
 
     return true
 }

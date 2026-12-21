@@ -11,6 +11,7 @@ import { DIALS, GENDERS, MIN_AGE, readDials, readOpenTo, writeOpenTo, zoneOf } f
 import { Pattern, Tile } from '@/components/art'
 import BadgePicker from '@/components/BadgePicker'
 import DialSet from '@/components/DialSet'
+import NamePlate from '@/components/NamePlate'
 import OpenToPicker from '@/components/OpenToPicker'
 import PhotoButton from '@/components/PhotoButton'
 import StoryChat from '@/components/StoryChat'
@@ -85,19 +86,23 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
             <Screen header={header} bodyClass="px-7" footer={
                 <Button disabled={!name.trim() || !(Number(age) >= MIN_AGE) || !gender || saving} onClick={() => save({ firstName: name, age: Number(age), gender }, joining ? 'open' : undefined)}>{go}</Button>
             }>
-                <h1 className="mt-4 mb-7 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">{joining ? 'First, hello' : 'The basics'}</h1>
-                <div className="flex flex-col gap-6">
-                    <Field label="What should people call you?" name="name" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
-                    <div className="w-32">
-                        <Field label="Your age" name="age" inputMode="numeric" maxLength={3} value={age} onChange={e => setAge(e.target.value.replace(/\D/g, ''))} />
+                <div className="-mx-7 mt-1"><NamePlate name={name} age={age} /></div>
+                <h1 className="mt-6 mb-5 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">{joining ? 'First, hello' : 'The basics'}</h1>
+                <div className="flex flex-col gap-5 pb-4">
+                    <div className="grid grid-cols-[1fr_104px] gap-3">
+                        <Field label="Your first name" name="name" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
+                        <Field label="Age" name="age" inputMode="numeric" maxLength={3} value={age} onChange={e => setAge(e.target.value.replace(/\D/g, ''))} />
                     </div>
-                    {tooYoung && <p role="status" className="-mt-3">Kintsu is for people 18 and over.</p>}
+                    {tooYoung && <p role="status" className="-mt-2">Kintsu is for people 18 and over.</p>}
                     <fieldset>
                         <legend className="mb-1.5 font-medium">You are</legend>
                         <div className="grid grid-cols-2 gap-2">
-                            {GENDERS.map(([value, label]) => (
+                            {GENDERS.map(([value, label], i) => (
                                 <button key={value} type="button" aria-pressed={gender === value} onClick={() => setGender(value)}
-                                    className={`h-14 rounded-lg text-lg font-medium transition-colors ${gender === value ? 'bg-teal text-white' : 'bg-white'}`}>{label}</button>
+                                    className={`flex h-[68px] items-stretch overflow-hidden rounded-lg text-left font-medium transition-colors ${gender === value ? 'bg-ink text-paper' : 'bg-white'}`}>
+                                    <Tile name={`you ${i}`} className="h-full shrink-0" />
+                                    <span className="self-center px-3 leading-tight">{label}</span>
+                                </button>
                             ))}
                         </div>
                     </fieldset>
@@ -200,10 +205,10 @@ function Overview({ profile, name, age, dials, badges, summary, photo, setPhoto,
                         <span className="mt-1.5 inline-block font-medium underline decoration-2 underline-offset-4">{summary ? 'Edit' : 'Let’s do it'}</span>
                     </button>
                     <div className="mt-6 border-t border-ink/20">
+                        <Row title="Name, age, gender" text={[name, age, GENDERS.find(([v]) => v === profile.gender && v !== 'Prefer not to say')?.[1]].filter(Boolean).join(', ')} onClick={() => onEdit('basics')} />
+                        <Row title="Open to" text={openText} onClick={() => onEdit('open')} />
                         <Row title="How you are" text={strongest} onClick={() => onEdit('dials')} />
                         <Row title="What friends say" text={badges.join(', ')} onClick={() => onEdit('badges')} />
-                        <Row title="Open to" text={openText} onClick={() => onEdit('open')} />
-                        <Row title="Name, age, gender" text={`${name}, ${age}`} onClick={() => onEdit('basics')} />
                     </div>
                     <TextButton disabled={leaving} className="mt-5 -ml-3" onClick={async () => { setLeaving(true); await createClient().auth.signOut(); router.push('/') }}>
                         {leaving ? 'Signing out' : 'Sign out'}

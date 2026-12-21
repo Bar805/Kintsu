@@ -2,6 +2,7 @@ import { getAdminClient } from './supabase-admin'
 import { callGeminiJson } from './gemini'
 import { cleanHostMessage } from './host-voice'
 import { MIN_AGE, couldMeet, intentOf } from './profile-options'
+import { practiceAccept, practiceIds } from './practice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-context'
 
 const POOL_SIZE = 30
@@ -28,12 +29,12 @@ HOW TO CHOOSE:
 candidate: the number of your choice, or 0.
 matchReason: one or two sentences to the person you chose, saying why they'd enjoy meeting the asker. Speak to them as "you".
 For example: "You both cook to unwind, and you'd both rather talk until two than go out until two."
-Specific and true, based only on the two profiles. Never reveal anything the asker told you in private. No exclamation marks.
+Specific and true, based only on the two profiles. Never reveal anything the asker told you in private. Calm, not salesy.
 introMessage: what you post once both say yes. Speak to both by name. Two sentences at most. Never say "we".
 `
 
 /** Picks the best person for a request. Runs in the background after the interview. */
-export async function findMatch(requestId: string): Promise<void> {
+export async function findMatch(requestId: string, onlyPerson?: string): Promise<void> {
     const db = getAdminClient()
 
     try {
@@ -62,8 +63,11 @@ export async function findMatch(requestId: string): Promise<void> {
 
         const asker = (requester || { id: request.requester_id }) as unknown as ProfileForAI
         const intent = intentOf(request.conversation_history)
+        // While testing with practice people, nobody real gets asked
+        const practice = await practiceIds()
         const pool = shuffle(((rows || []) as unknown as ProfileForAI[])
-            .filter(p => isReady(p) && !excluded.has(p.id) && couldMeet(intent, asker, p))).slice(0, POOL_SIZE)
+            .filter(p => isReady(p) && !excluded.has(p.id) && couldMeet(intent, asker, p))
+            .filter(p => (onlyPerson ? p.id === onlyPerson : !practice.length || practice.includes(p.id)))).slice(0, POOL_SIZE)
 
         const noMatch = () => db.from('match_requests').update({ status: 'no_candidates' }).eq('id', requestId)
         if (!pool.length) {
@@ -102,6 +106,7 @@ export async function findMatch(requestId: string): Promise<void> {
             intro_message: cleanHostMessage(choice.introMessage),
         }).eq('id', requestId)
         if (saveError) throw saveError
+        await practiceAccept(requestId)
     } catch (err) {
         console.error('[matchmaker] search failed:', err)
         await db.from('match_requests')

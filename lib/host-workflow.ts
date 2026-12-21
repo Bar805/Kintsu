@@ -132,30 +132,32 @@ async function hostWorkflow(conversationId: string, messageId: string) {
     const { data: past } = await db.from('trio_thoughts').select('content')
         .eq('conversation_id', conversationId).order('created_at', { ascending: false }).limit(config.SYSTEM2_TOP_THOUGHTS)
 
-    const [quick, considered] = await Promise.all([
-        loadPrompt('system1-generation.md', { MESSAGES: transcript(config.SYSTEM1_CONTEXT_MESSAGES) }).then(prompt =>
-            callGeminiJson<{ category: string; content: string }>({
-                prompt, temperature: config.SYSTEM1_TEMPERATURE, logPrefix: '[host]',
-                responseSchema: { type: 'OBJECT', properties: IDEA_FIELDS, required: ['category', 'content'] },
-            })),
+    const [quickPrompt, consideredPrompt] = await Promise.all([
+        loadPrompt('system1-generation.md', { MESSAGES: transcript(config.SYSTEM1_CONTEXT_MESSAGES) }),
         loadPrompt('system2-generation.md', {
             COUNT: String(config.SYSTEM2_COUNT),
             PROFILES: people,
             MESSAGES: transcript(config.SYSTEM2_CONTEXT_MESSAGES),
             INTERESTS: interests.slice(0, config.SYSTEM2_TOP_INTERESTS).map((t, i) => `${i + 1}. ${t}`).join('\n') || 'None',
             PREVIOUS_THOUGHTS: (past || []).map((t, i) => `${i + 1}. ${t.content}`).join('\n') || 'None',
-        }).then(prompt =>
-            callGeminiJson<{ category: string; content: string; stimuli?: string[] }[]>({
-                prompt, temperature: config.SYSTEM2_TEMPERATURE, logPrefix: '[host]',
-                responseSchema: {
-                    type: 'ARRAY',
-                    items: {
-                        type: 'OBJECT',
-                        properties: { ...IDEA_FIELDS, stimuli: { type: 'ARRAY', items: { type: 'STRING' } } },
-                        required: ['category', 'content'],
-                    },
+        }),
+    ])
+    const [quick, considered] = await Promise.all([
+        callGeminiJson<{ category: string; content: string }>({
+            prompt: quickPrompt, temperature: config.SYSTEM1_TEMPERATURE, logPrefix: '[host]',
+            responseSchema: { type: 'OBJECT', properties: IDEA_FIELDS, required: ['category', 'content'] },
+        }),
+        callGeminiJson<{ category: string; content: string; stimuli?: string[] }[]>({
+            prompt: consideredPrompt, temperature: config.SYSTEM2_TEMPERATURE, logPrefix: '[host]',
+            responseSchema: {
+                type: 'ARRAY',
+                items: {
+                    type: 'OBJECT',
+                    properties: { ...IDEA_FIELDS, stimuli: { type: 'ARRAY', items: { type: 'STRING' } } },
+                    required: ['category', 'content'],
                 },
-            })),
+            },
+        }),
     ])
 
     const ideas: Idea[] = [

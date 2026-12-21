@@ -32,6 +32,12 @@ export function startFakeBackend(port, tables, ai) {
         }
         if (url.pathname === '/auth/v1/user') return send(200, user(JSON.parse(Buffer.from(req.headers.authorization.split('.')[1], 'base64url')).sub))
 
+        if (url.pathname.startsWith('/auth/v1/admin/users')) {
+            if (req.method === 'DELETE') return send(200, {})
+            const id = crypto.randomUUID()
+            tables.profiles.push({ id }) // the real database does this with a trigger
+            return send(200, { ...user(id), ...JSON.parse(body) })
+        }
         // Live updates aren't simulated, so the test reloads pages instead
         if (!url.pathname.startsWith('/rest/')) return send(404, {})
 
@@ -51,8 +57,9 @@ export function startFakeBackend(port, tables, ai) {
         })
         let rows = table.filter(r => tests.every(t => t(r)))
         if (req.method === 'POST') {
+            if (req.headers.prefer?.includes('merge-duplicates')) for (const r of [JSON.parse(body)].flat()) tables[name] = tables[name].filter(o => o.id !== r.id)
             rows = [JSON.parse(body)].flat().map(r => ({ id: crypto.randomUUID(), created_at: new Date(clock += 1000).toISOString(), ...(name === 'match_requests' ? { declined_user_ids: [], expires_at: new Date(Date.now() + 864e5).toISOString() } : {}), ...r }))
-            table.push(...rows)
+            tables[name].push(...rows)
         } else if (req.method === 'PATCH') {
             rows.forEach(r => Object.assign(r, JSON.parse(body), { updated_at: new Date().toISOString() }))
         } else if (req.method === 'DELETE') {

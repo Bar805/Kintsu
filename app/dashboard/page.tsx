@@ -3,11 +3,13 @@ import { createClient } from '@/utils/supabase/server'
 import { archiveExpiredConversations, getConversations, getMessages } from '@/app/actions/chat'
 import { getActiveMatchRequest, getPendingMatchForUser } from '@/app/actions/matchmaker'
 import { getProfile } from '@/app/actions/profile'
+import { practiceAllowed, practiceIds } from '@/lib/practice'
 import { isProfileComplete } from '@/lib/profile-options'
 import AskKintsu from '@/components/AskKintsu'
 import ChatWindow from '@/components/ChatWindow'
 import ConversationList from '@/components/ConversationList'
 import Introduction from '@/components/Introduction'
+import PracticePanel from '@/components/PracticePanel'
 import Tabs from '@/components/Tabs'
 import { Logo } from '@/components/art'
 
@@ -29,7 +31,7 @@ export default async function DashboardPage({ searchParams }: Props) {
     const open = conversations.find(c => c.id === conversationId)
     if (open) return <ChatWindow key={open.id} conversation={open} initialMessages={await getMessages(open.id)} currentUserId={user.id} />
 
-    const [request, introduction] = await Promise.all([getActiveMatchRequest(), getPendingMatchForUser()])
+    const [request, introduction, practice] = await Promise.all([getActiveMatchRequest(), getPendingMatchForUser(), practiceIds()])
     return (
         <main className="flex h-full flex-col">
             <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-8">
@@ -41,6 +43,7 @@ export default async function DashboardPage({ searchParams }: Props) {
                     archivedConversations={conversations.filter(c => !c.is_active)}
                     currentUserId={user.id}
                 />
+                {practiceAllowed() && <PracticePanel ready={practice.length > 0} />}
             </div>
             <Tabs current="home" />
         </main>

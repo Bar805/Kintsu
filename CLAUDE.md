@@ -58,4 +58,6 @@ The spec directory contains documentation for the project's workflow, data model
 - `lib/host-workflow.ts` decides whether the host speaks. It runs in `after()`, so sending a message never waits for it. Free checks run before any AI call.
 - `lib/find-match.ts` picks matches. `lib/profile-context.ts` is how every feature describes a person to the AI. New profile fields go there once.
 - Prompt files may only contain `{{UPPERCASE}}` placeholders that the code fills in. A test enforces this.
+- `lib/practice.ts` holds practice people for testing alone. They run only in development and only on accounts marked `(practice)`. Never answer for a real account.
+- Pass `fast: true` to Gemini only for replies someone is waiting on. Matching and the host's judgement use the stronger model.
 - `message_memory` is no longer written or read. The table can stay.

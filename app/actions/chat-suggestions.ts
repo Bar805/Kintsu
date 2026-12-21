@@ -4,6 +4,7 @@ import { createClient } from '@/utils/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import { callGeminiJson } from '@/lib/gemini'
+import { practicePartner, practicePause } from '@/lib/practice'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 
@@ -265,65 +266,48 @@ async function requireMember(conversationId: string): Promise<string> {
 
 // ─── 3. Mark Interested ─────────────────────────────────────────────────────
 
-export async function markInterested(
-    conversationId: string
-): Promise<{ interested: boolean }> {
+export async function markInterested(conversationId: string): Promise<{ interested: boolean }> {
     const userId = await requireMember(conversationId)
+    const interested = await toggleInterest(conversationId, userId)
+    if (interested) {
+        after(async () => {
+            const partner = await practicePartner(conversationId, userId)
+            if (!partner) return
+            await practicePause()
+            await toggleInterest(conversationId, partner, true)
+        })
+    }
+    return { interested }
+}
+
+async function toggleInterest(conversationId: string, userId: string, onlyOn = false): Promise<boolean> {
     const admin = getAdminClient()
-
-    // Get current conversation state
-    const { data: conv } = await admin
-        .from('conversations')
-        .select('interested_user_ids, meetup_suggested, meetup_trigger_after')
-        .eq('id', conversationId)
-        .single()
-
+    const { data: conv } = await admin.from('conversations').select('interested_user_ids, meetup_suggested').eq('id', conversationId).single()
     if (!conv) throw new Error('Conversation not found')
 
-    const currentIds: string[] = conv.interested_user_ids || []
-    const isCurrentlyInterested = currentIds.includes(userId)
-
-    if (isCurrentlyInterested) {
-        // ── TOGGLE OFF ──
-        const newIds = currentIds.filter(id => id !== userId)
-        const updatePayload: any = { interested_user_ids: newIds }
-
-        // If meetup hasn't been sent yet, cancel the trigger
-        if (!conv.meetup_suggested && conv.meetup_trigger_after) {
-            updatePayload.meetup_trigger_after = null
-        }
-
-        await admin
-            .from('conversations')
-            .update(updatePayload)
-            .eq('id', conversationId)
-
-        return { interested: false }
-    } else {
-        // ── TOGGLE ON ──
-        const newIds = [...currentIds, userId]
-        const updatePayload: any = { interested_user_ids: newIds }
-
-        let shouldTriggerMeetup = false
-
-        // If both users are now interested and no trigger yet
-        if (newIds.length >= 2 && !conv.meetup_suggested) {
-            updatePayload.meetup_suggested = true
-            shouldTriggerMeetup = true
-        }
-
-        await admin
-            .from('conversations')
-            .update(updatePayload)
-            .eq('id', conversationId)
-
-        if (shouldTriggerMeetup) {
-            // Fire in background
-            after(() => generateMeetupSuggestion(conversationId))
-        }
-
-        return { interested: true }
+    const current: string[] = conv.interested_user_ids || []
+    if (current.includes(userId)) {
+        if (onlyOn) return true
+        await admin.from('conversations').update({ interested_user_ids: current.filter(id => id !== userId) }).eq('id', conversationId)
+        return false
     }
+
+    const both = current.length >= 1 && !conv.meetup_suggested
+    await admin.from('conversations')
+        .update({ interested_user_ids: [...current, userId], ...(both ? { meetup_suggested: true } : {}) }).eq('id', conversationId)
+    if (both) {
+        after(async () => {
+            if (await generateMeetupSuggestion(conversationId)) return
+            // No places to suggest, or the maps service is off. They both said yes, so never leave them in silence.
+            await admin.from('messages').insert({
+                conversation_id: conversationId,
+                sender_id: process.env.NEXT_PUBLIC_TRIO_USER_ID,
+                content: 'You both said you would like to meet. Pick a day and a place, and I will stay out of it.',
+                is_ai_generated: true,
+            })
+        })
+    }
+    return true
 }
 
 // ─── 4. Get Conversation Meta ───────────────────────────────────────────────

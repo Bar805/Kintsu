@@ -1,5 +1,6 @@
 /** Tried in order. The 2.5 models are closed to new Google accounts, so don't go back to them. */
-const MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'] as const
+const SMART_FIRST = ['gemini-3.8-flash', 'gemini-3.5-flash-lite']
+const FAST_FIRST = [...SMART_FIRST].reverse()
 /** Overridden only by the end-to-end test, which answers with a stand-in AI. */
 export const GEMINI_URL = process.env.GEMINI_URL || 'https://generativelanguage.googleapis.com/v1beta'
 const ATTEMPTS_PER_MODEL = 2
@@ -13,6 +14,8 @@ export interface GeminiCallOptions {
     responseSchema?: object
     responseMimeType?: string
     temperature?: number
+    /** For replies someone is waiting on. Leave it off for decisions, like who to match. */
+    fast?: boolean
     logPrefix?: string
 }
 
@@ -24,6 +27,7 @@ export async function callGemini(options: GeminiCallOptions): Promise<string> {
         systemPrompt, prompt, history, responseSchema,
         responseMimeType = 'application/json',
         temperature,
+        fast = false,
         logPrefix = '[gemini]',
     } = options
 
@@ -45,7 +49,8 @@ export async function callGemini(options: GeminiCallOptions): Promise<string> {
         },
     })
 
-    for (const model of MODELS) {
+    const started = Date.now()
+    for (const model of fast ? FAST_FIRST : SMART_FIRST) {
         for (let attempt = 0; attempt < ATTEMPTS_PER_MODEL; attempt++) {
             try {
                 const res = await fetch(`${GEMINI_URL}/models/${model}:generateContent`, {
@@ -70,7 +75,10 @@ export async function callGemini(options: GeminiCallOptions): Promise<string> {
                     .filter((p: { thought?: boolean }) => !p.thought)
                     .map((p: { text?: string }) => p.text || '')
                     .join('')
-                if (text) return text
+                if (text) {
+                    console.log(`${logPrefix} ${model} answered in ${((Date.now() - started) / 1000).toFixed(1)}s`)
+                    return text
+                }
                 console.warn(`${logPrefix} ${model} returned nothing`)
             } catch (err) {
                 console.warn(`${logPrefix} ${model} failed:`, err instanceof Error ? err.message : err)
