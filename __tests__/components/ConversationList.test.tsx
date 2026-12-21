@@ -96,29 +96,14 @@ describe('ConversationList', () => {
         expect(screen.getByText('Bob')).toBeInTheDocument()
     })
 
-    it('renders partner initials as avatar fallback', () => {
-        render(
-            <ConversationList
-                activeConversations={mockActiveConversations}
-                archivedConversations={[]}
-                currentUserId="test-user-id"
-            />
-        )
-
-        expect(screen.getByText('A')).toBeInTheDocument()
-        expect(screen.getByText('B')).toBeInTheDocument()
+    it('shows nothing when there are no conversations yet', () => {
+        const { container } = render(<ConversationList activeConversations={[]} archivedConversations={[]} currentUserId="me" />)
+        expect(container).toBeEmptyDOMElement()
     })
 
-    it('shows empty state when there are no active conversations', () => {
-        render(
-            <ConversationList
-                activeConversations={[]}
-                archivedConversations={[]}
-                currentUserId="test-user-id"
-            />
-        )
-
-        expect(screen.getByText('Your matches will appear here.')).toBeInTheDocument()
+    it('shows the latest message', () => {
+        render(<ConversationList activeConversations={[{ ...mockActiveConversations[0], last_message: 'You: see you there' }]} archivedConversations={[]} currentUserId="me" />)
+        expect(screen.getByText('You: see you there')).toBeInTheDocument()
     })
 
     it('renders conversation links with correct hrefs', () => {
@@ -156,8 +141,8 @@ describe('ConversationList', () => {
             />
         )
 
-        expect(screen.getByText('Active Chats')).toBeInTheDocument()
-        expect(screen.getByText('Archived Chats')).toBeInTheDocument()
+        expect(screen.getByText('Conversations')).toBeInTheDocument()
+        expect(screen.getByText('Ones that closed')).toBeInTheDocument()
         expect(screen.getByText('Charlie')).toBeInTheDocument()
     })
 
@@ -170,7 +155,7 @@ describe('ConversationList', () => {
             />
         )
 
-        expect(screen.getByText('Active Chats')).toBeInTheDocument()
-        expect(screen.queryByText('Archived Chats')).not.toBeInTheDocument()
+        expect(screen.getByText('Conversations')).toBeInTheDocument()
+        expect(screen.queryByText('Ones that closed')).not.toBeInTheDocument()
     })
 })

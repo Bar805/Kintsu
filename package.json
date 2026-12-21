@@ -12,6 +12,7 @@
     "test:e2e": "node e2e/run.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/jost": "^5.3.1",
     "@google/generative-ai": "^0.24.1",
     "@supabase/ssr": "^0.8.0",
     "@supabase/supabase-js": "latest",

@@ -1,506 +1,249 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
-import { Message, ConversationWithDetails } from '@/types/database'
-import { sendMessage } from '@/app/actions/chat'
-import { markInterested, getConversationMeta } from '@/app/actions/chat-suggestions'
-import { ArrowRight, Sparkles, Send, Clock, Coffee, ExternalLink } from 'lucide-react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { AnimatePresence, motion } from 'framer-motion'
 import { toast } from 'sonner'
+import type { ConversationWithDetails, Message } from '@/types/database'
+import { createClient } from '@/utils/supabase/client'
+import { getPartner, sendMessage, type PartnerProfile } from '@/app/actions/chat'
+import { getConversationMeta, markInterested } from '@/app/actions/chat-suggestions'
+import { Avatar, C, Pattern, Tile } from './art'
+import { BackButton, Bubble, Composer, HostLine, LocalTime } from './ui'
 
-const supabase = createBrowserClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
+interface MeetupPlace { name: string; category: string; mapsQuery: string; googleMapsUri?: string; address?: string }
 
-interface ChatWindowProps {
-    conversation: ConversationWithDetails
-    initialMessages: Message[]
-    currentUserId: string
-}
-
-// ─── Helper: parse meetup cards from message content ─────────────────────────
-
-interface MeetupPlace {
-    name: string
-    category: string
-    mapsQuery: string
-    googleMapsUri?: string
-    address?: string
-}
-
-function parseMeetupPlaces(content: string): { text: string; places: MeetupPlace[] } | null {
+function parseMeetup(content: string): { text: string; places: MeetupPlace[] } {
     const match = content.match(/\[MEETUP_PLACES\]([\s\S]*?)\[\/MEETUP_PLACES\]/)
-    if (!match) return null
-    try {
-        const places = JSON.parse(match[1]) as MeetupPlace[]
-        const text = content.replace(/\n?\n?\[MEETUP_PLACES\][\s\S]*?\[\/MEETUP_PLACES\]/, '').trim()
-        return { text, places }
-    } catch {
-        return null
-    }
+    const text = content.replace(/\s*\[MEETUP_PLACES\][\s\S]*/, '').trim()
+    try { return { text, places: match ? JSON.parse(match[1]) : [] } } catch { return { text, places: [] } }
 }
 
-// ─── Helper: format countdown ────────────────────────────────────────────────
-
-function formatCountdown(expiresAt: string | null): string {
-    if (!expiresAt) return '24:00:00'
-    const remaining = Math.max(0, new Date(expiresAt).getTime() - Date.now())
-    const h = Math.floor(remaining / 3600000)
-    const m = Math.floor((remaining % 3600000) / 60000)
-    const s = Math.floor((remaining % 60000) / 1000)
-    return `${h}:${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`
-}
-
-// ─── Main Component ──────────────────────────────────────────────────────────
-
-export default function ChatWindow({ conversation, initialMessages, currentUserId }: ChatWindowProps) {
-    const [messages, setMessages] = useState<Message[]>(initialMessages)
-    const [newMessage, setNewMessage] = useState('')
-    const [suggestions, setSuggestions] = useState<string[]>([])
-    const [isLoadingSuggestions, setIsLoadingSuggestions] = useState(false)
-    const [interested, setInterested] = useState(false)
-    const [interestLoading, setInterestLoading] = useState(false)
-    const [timerExpiry, setTimerExpiry] = useState<string | null>(conversation.timer_expires_at)
-    const [countdown, setCountdown] = useState('24:00:00')
+export default function ChatWindow({ conversation, initialMessages, currentUserId }: { conversation: ConversationWithDetails; initialMessages: Message[]; currentUserId: string }) {
+    const name = conversation.partner_name || 'them'
+    const [messages, setMessages] = useState(initialMessages)
+    const [draft, setDraft] = useState('')
+    const [ideas, setIdeas] = useState<string[]>([])
+    const [loadingIdeas, setLoadingIdeas] = useState(false)
+    const [wouldMeet, setWouldMeet] = useState(conversation.interested_user_ids.includes(currentUserId))
+    const [savingAnswer, setSavingAnswer] = useState(false)
+    const [closesAt, setClosesAt] = useState(conversation.timer_expires_at)
     const [isActive, setIsActive] = useState(conversation.is_active)
-    const [bothUsersMessaged, setBothUsersMessaged] = useState(false)
-    const endRef = useRef<HTMLDivElement>(null)
+    const [meetupSuggested, setMeetupSuggested] = useState(conversation.meetup_suggested)
+    const [showPartner, setShowPartner] = useState(false)
+    const end = useRef<HTMLDivElement>(null)
+    const first = useRef(true)
 
-    // ─── Scroll to bottom ────────────────────────────────────────────────────
-
-    useEffect(() => {
-        endRef.current?.scrollIntoView({ behavior: 'smooth' })
-    }, [messages])
-
-    // ─── Reset on conversation change ────────────────────────────────────────
+    const isHost = (m: Message) => m.is_ai_generated || m.sender_id === process.env.NEXT_PUBLIC_TRIO_USER_ID
+    const fromPeople = messages.filter(m => !isHost(m))
+    const bothWrote = new Set(fromPeople.map(m => m.sender_id)).size > 1
 
     useEffect(() => {
-        setMessages(initialMessages)
-        setNewMessage('')
-        setSuggestions([])
-        setTimerExpiry(conversation.timer_expires_at)
-        setIsActive(conversation.is_active)
-    }, [conversation.id, initialMessages])
+        end.current?.scrollIntoView({ behavior: first.current ? 'auto' : 'smooth', block: 'end' })
+        first.current = false
+    }, [messages, ideas])
 
-    // ─── Load initial meta (interest state) ──────────────────────────────────
+    // ─── Staying up to date ──────────────────────────────────────────────────
 
-    useEffect(() => {
-        getConversationMeta(conversation.id).then(meta => {
-            setInterested(meta.isInterested)
-            setTimerExpiry(meta.timerExpiresAt)
+    const refreshMeta = useCallback(async () => {
+        try {
+            const meta = await getConversationMeta(conversation.id)
+            setClosesAt(meta.timerExpiresAt)
             setIsActive(meta.isActive)
-            // Both users have messaged if timer is cleared (null) and we know the conversation has had messages
-            const participantCount = 2 // conversations always have 2 participants
-            setBothUsersMessaged(meta.userIdsWhoMessaged.length >= participantCount)
-        }).catch(() => { })
+            setMeetupSuggested(meta.meetupSuggested)
+        } catch { /* keep what we have */ }
     }, [conversation.id])
 
-    // ─── Countdown timer tick (only when timer is active) ─────────────────────
+    useEffect(() => { refreshMeta() }, [refreshMeta, messages.length])
 
     useEffect(() => {
-        if (!timerExpiry || bothUsersMessaged) return
-        const tick = () => setCountdown(formatCountdown(timerExpiry))
-        tick()
-        const interval = setInterval(tick, 1000)
-        return () => clearInterval(interval)
-    }, [timerExpiry, bothUsersMessaged])
-
-    // ─── Realtime message subscription ───────────────────────────────────────
-
-    useEffect(() => {
+        const supabase = createClient()
         const channel = supabase
-            .channel(`chat:${conversation.id}:${currentUserId}`)
-            .on(
-                'postgres_changes',
-                {
-                    event: 'INSERT',
-                    schema: 'public',
-                    table: 'messages',
-                    filter: `conversation_id=eq.${conversation.id}`
-                },
-                (payload) => {
-                    const newMsg = payload.new as Message
-                    setMessages((current) => {
-                        if (current.find(m => m.id === newMsg.id)) return current
-                        return [...current, newMsg]
-                    })
-                }
-            )
+            .channel(`chat:${conversation.id}`)
+            .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversation.id}` }, payload => {
+                const incoming = payload.new as Message
+                setMessages(all => (all.some(m => m.id === incoming.id) ? all : [...all, incoming]))
+            })
             .subscribe()
-
-        return () => {
-            supabase.removeChannel(channel)
-        }
+        return () => { supabase.removeChannel(channel) }
     }, [conversation.id])
 
-    // ─── Poll conversation meta when messages change (timer, interest) ────────
+    // ─── Ideas for what to say ───────────────────────────────────────────────
 
-    useEffect(() => {
-        const refreshMeta = async () => {
-            try {
-                const meta = await getConversationMeta(conversation.id)
-                setTimerExpiry(meta.timerExpiresAt)
-                setIsActive(meta.isActive)
-                const participantCount = 2
-                setBothUsersMessaged(meta.userIdsWhoMessaged.length >= participantCount)
-            } catch { }
-        }
-        refreshMeta()
-    }, [conversation.id, messages.length])
-
-    // ─── Fetch suggestions from API (icebreaker or on-demand reply) ──────────
-
-    const fetchSuggestions = useCallback(async () => {
-        setIsLoadingSuggestions(true)
-        setSuggestions([])
+    const getIdeas = useCallback(async (asked: boolean) => {
+        setLoadingIdeas(true)
         try {
             const res = await fetch(`/api/suggestions?conversationId=${conversation.id}`)
-            if (!res.ok) {
-                const body = await res.json().catch(() => ({}))
-                if (res.status === 429) {
-                    toast('Suggestions are busy right now. Try again in a moment.', { duration: 3000 })
-                } else {
-                    console.error('[suggestions] API error:', res.status, body.detail || body.error)
-                }
-                return
-            }
-            const data = await res.json()
-            setSuggestions(data.suggestions || [])
-        } catch (err) {
-            console.error('[suggestions] Fetch failed:', err)
+            const { suggestions = [] } = res.ok ? await res.json() : {}
+            setIdeas(suggestions)
+            if (asked && !suggestions.length) toast('I’ve got nothing right now. Try again in a moment.')
+        } catch {
+            if (asked) toast('I’ve got nothing right now. Try again in a moment.')
         } finally {
-            setIsLoadingSuggestions(false)
+            setLoadingIdeas(false)
         }
     }, [conversation.id])
 
-    // ─── Auto-load icebreakers until someone writes (the host always speaks first) ──
-
-    const nobodyWroteYet = messages.every(m => m.is_ai_generated)
-
+    const nobodyWrote = fromPeople.length === 0
     useEffect(() => {
-        if (initialMessages.every(m => m.is_ai_generated)) {
-            fetchSuggestions()
-        } else {
-            setSuggestions([])
-        }
-    }, [conversation.id]) // eslint-disable-line react-hooks/exhaustive-deps
+        if (nobodyWrote && conversation.is_active) getIdeas(false)
+        // Only on opening the conversation
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [])
 
-    // ─── Send message ────────────────────────────────────────────────────────
+    // ─── Actions ─────────────────────────────────────────────────────────────
 
-    const handleSend = async (e?: React.FormEvent) => {
-        e?.preventDefault()
-        if (!newMessage.trim()) return
-
-        const tempId = crypto.randomUUID()
-        const content = newMessage.trim()
-
-        const optimisticMsg: Message = {
-            id: tempId,
-            conversation_id: conversation.id,
-            sender_id: currentUserId,
-            content: content,
-            created_at: new Date().toISOString(),
-            is_ai_generated: false
-        }
-
-        setMessages(prev => [...prev, optimisticMsg])
-        setNewMessage('')
-        setSuggestions([])
-
+    const send = async () => {
+        const content = draft.trim()
+        if (!content) return
+        const id = crypto.randomUUID()
+        setMessages(all => [...all, { id, conversation_id: conversation.id, sender_id: currentUserId, content, created_at: new Date().toISOString(), is_ai_generated: false }])
+        setDraft('')
+        setIdeas([])
         try {
-            const sent = await sendMessage(conversation.id, content, tempId)
-            if (!sent) throw new Error('Message was not accepted')
-        } catch (err) {
-            console.error('Failed to send:', err)
-            toast.error('Failed to send message. Please try again.')
-            setMessages(prev => prev.filter(m => m.id !== tempId))
-            setNewMessage(current => current || content)
-        }
-    }
-
-    // ─── Handle suggestion click (populate input, don't send) ────────────────
-
-    const handleSuggestionClick = (suggestion: string) => {
-        setNewMessage(suggestion)
-    }
-
-    // ─── Handle interested click ─────────────────────────────────────────────
-
-    const handleInterestClick = async () => {
-        if (interestLoading) return
-        setInterestLoading(true)
-        try {
-            const result = await markInterested(conversation.id)
-            setInterested(result.interested)
-            if (result.interested) {
-                toast.success('Noted! ☕', { description: "We'll keep that between us." })
-            } else {
-                toast('Changed your mind? No worries.', { description: 'Interest removed.' })
-            }
+            if (!(await sendMessage(conversation.id, content, id))) throw new Error('not accepted')
         } catch {
-            toast.error('Something went wrong')
-        } finally {
-            setInterestLoading(false)
+            setMessages(all => all.filter(m => m.id !== id))
+            setDraft(current => current || content)
+            toast('That didn’t send. Please try again.')
+            refreshMeta()
         }
     }
 
-    // ─── Render ──────────────────────────────────────────────────────────────
+    const answer = async () => {
+        if (savingAnswer) return
+        setSavingAnswer(true)
+        try {
+            setWouldMeet((await markInterested(conversation.id)).interested)
+        } catch {
+            toast('That didn’t save. Please try again.')
+        }
+        setSavingAnswer(false)
+    }
 
-    const trioId = process.env.NEXT_PUBLIC_TRIO_USER_ID
+    // ─── Screen ──────────────────────────────────────────────────────────────
 
     return (
-        <div className="flex h-full flex-col bg-cream">
-            {/* Header */}
-            <div className="bg-cream border-b border-sand px-6 py-4 z-10 sticky top-0">
-                <div className="flex justify-between items-center">
-                    <div className="flex items-center gap-3">
-                        <Link href="/dashboard" className="mr-1">
-                            <ArrowRight className="w-4 h-4 rotate-180 text-gray-400" />
-                        </Link>
-                        <div className="w-10 h-10 rounded-full overflow-hidden border-2 border-rust p-0.5">
-                            {conversation.partner_avatar ? (
-                                <img
-                                    src={conversation.partner_avatar}
-                                    className="w-full h-full object-cover rounded-full"
-                                    alt={conversation.partner_name || ''}
-                                />
-                            ) : (
-                                <div className="w-full h-full rounded-full bg-rust flex items-center justify-center text-white font-bold text-sm">
-                                    {conversation.partner_name?.[0] || '?'}
-                                </div>
-                            )}
-                        </div>
-                        <div className="leading-tight">
-                            <h1 className="text-lg font-bold text-charcoal">{conversation.partner_name || 'Unknown'}</h1>
-                            <p className="text-[10px] font-bold uppercase tracking-widest text-teal">Online</p>
-                        </div>
-                    </div>
+        <main className="flex h-full flex-col">
+            <header className="flex shrink-0 items-center gap-1 px-5 pt-[max(10px,env(safe-area-inset-top))] pb-2">
+                <Link href="/dashboard" aria-label="Back" className="-ml-2 flex size-11 items-center justify-center rounded-lg active:opacity-60">
+                    <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M13.5 4 6.5 11l7 7" /></svg>
+                </Link>
+                <button type="button" onClick={() => setShowPartner(true)} aria-label={`About ${name}`} className="flex min-w-0 items-center gap-3 rounded-lg py-1 pr-3 active:opacity-60">
+                    <Avatar src={conversation.partner_avatar} dials={conversation.partner_dials} className="size-11" />
+                    <h1 className="truncate text-2xl font-semibold">{name}</h1>
+                </button>
+            </header>
 
-                    {/* Timer — only show when both users haven't messaged yet */}
-                    {!bothUsersMessaged && isActive && timerExpiry && (
-                        <div className="flex items-center gap-2 bg-sand/50 px-3 py-1.5 rounded-full">
-                            <Clock className="w-3 h-3 text-rust" />
-                            <span className="text-xs font-mono font-bold text-charcoal">
-                                {countdown}
-                            </span>
+            <div className="quiet-scroll flex min-h-0 flex-1 flex-col overflow-y-auto">
+                <div className="mt-auto flex flex-col gap-3 px-5 pt-4 pb-4">
+                    {messages.map(m => {
+                        if (!isHost(m)) return <Bubble key={m.id} mine={m.sender_id === currentUserId}>{m.content}</Bubble>
+                        const { text, places } = parseMeetup(m.content)
+                        return (
+                            <div key={m.id} className="my-2">
+                                <HostLine>{text}</HostLine>
+                                {places.map(place => (
+                                    <a key={place.name} target="_blank" rel="noopener noreferrer"
+                                        href={place.googleMapsUri || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.mapsQuery)}`}
+                                        className="-mx-5 flex items-center gap-4 border-b border-ink/15 bg-white px-5 py-3.5 active:opacity-70">
+                                        <span className="min-w-0 flex-1">
+                                            <span className="block text-lg leading-tight font-semibold">{place.name}</span>
+                                            {place.address && <span className="block leading-snug">{place.address}</span>}
+                                        </span>
+                                        <span className="shrink-0 font-medium underline decoration-2 underline-offset-4">Map</span>
+                                    </a>
+                                ))}
+                            </div>
+                        )
+                    })}
+                    <div ref={end} />
+                </div>
+            </div>
+
+            {!isActive ? (
+                <div className="shrink-0 bg-shade px-6 py-6 text-center text-lg leading-snug">This one closed because you didn’t both say hello in time.</div>
+            ) : (
+                <div className="shrink-0 bg-shade px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+                    {(ideas.length > 0 || (nobodyWrote && loadingIdeas)) && (
+                        <div className="mb-3">
+                            <p className="mb-1.5 font-medium">{nobodyWrote ? 'Not sure how to start?' : 'You could say'}</p>
+                            <div className="flex flex-col gap-1.5">
+                                {ideas.length ? ideas.map(idea => (
+                                    <button key={idea} type="button" onClick={() => { setDraft(idea); setIdeas([]) }} className="min-h-12 rounded-lg bg-paper px-4 py-2.5 text-left leading-snug active:opacity-60">{idea}</button>
+                                )) : [0, 1].map(i => <span key={i} className="h-12 rounded-lg bg-paper opacity-60" />)}
+                            </div>
                         </div>
                     )}
-                </div>
-            </div>
 
-            {/* Messages */}
-            <div className="flex-1 overflow-y-auto px-4 py-6 scroll-smooth">
-                <div className="space-y-8">
-                    <AnimatePresence initial={false}>
-                        {messages.map((msg) => {
-                            const isTrio = msg.sender_id === trioId
-                            const isMe = msg.sender_id === currentUserId
-                            const isAi = msg.is_ai_generated
-                            const alignRight = isMe && !isAi && !isTrio
+                    {!bothWrote && closesAt && (
+                        <p className="mb-2.5 leading-snug">{fromPeople.some(m => m.sender_id === currentUserId)
+                            ? <>{name} has until <LocalTime at={closesAt} options={{ weekday: 'long', hour: 'numeric', minute: '2-digit' }} /> to say hello back.</>
+                            : <>Say hello by <LocalTime at={closesAt} options={{ weekday: 'long', hour: 'numeric', minute: '2-digit' }} />, or this one closes.</>}</p>
+                    )}
 
-                            // AI / Kintsu message — centered card
-                            if (isTrio || isAi) {
-                                const meetup = parseMeetupPlaces(msg.content)
+                    {bothWrote && !meetupSuggested && (
+                        <div className="mb-3 flex min-h-12 items-center justify-between gap-4">
+                            <p className="leading-snug">{wouldMeet
+                                ? `Noted. I’ll only say something if ${name} feels the same.`
+                                : `Would you meet ${name} in person? They’ll only know if they say yes too.`}</p>
+                            <button type="button" disabled={savingAnswer} onClick={answer}
+                                className={`h-11 shrink-0 rounded-lg px-4 font-medium transition-colors active:scale-95 disabled:opacity-60 ${wouldMeet ? 'underline decoration-2 underline-offset-4' : 'bg-orange text-white'}`}>
+                                {wouldMeet ? 'Undo' : 'I would'}
+                            </button>
+                        </div>
+                    )}
 
-                                return (
-                                    <motion.div
-                                        key={msg.id}
-                                        initial={{ opacity: 0, y: 10 }}
-                                        animate={{ opacity: 1, y: 0 }}
-                                        className="flex flex-col w-full items-center animate-fade-in relative"
-                                    >
-                                        <div className="bg-mustard/20 border border-mustard/50 p-6 rounded-3xl text-center max-w-[95%] relative">
-                                            <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-mustard text-charcoal text-[9px] font-bold uppercase tracking-widest px-2 py-1 rounded-full">
-                                                Kintsu Host
-                                            </div>
-                                            <p className="text-charcoal text-sm font-medium leading-relaxed whitespace-pre-wrap">
-                                                {meetup ? meetup.text : msg.content}
-                                            </p>
-
-                                            {/* Meetup place cards */}
-                                            {meetup && meetup.places.length > 0 && (
-                                                <div className="mt-4 bg-cream rounded-2xl overflow-hidden border border-sand text-left">
-                                                    <div className="bg-mustard p-3 flex items-center space-x-2">
-                                                        <div className="w-2 h-2 rounded-full bg-charcoal" />
-                                                        <span className="text-xs font-bold uppercase tracking-widest text-charcoal">
-                                                            The Plan
-                                                        </span>
-                                                    </div>
-                                                    <div className="p-1">
-                                                        {meetup.places.map((place, i) => (
-                                                            <a
-                                                                key={i}
-                                                                href={place.googleMapsUri || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.mapsQuery)}`}
-                                                                target="_blank"
-                                                                rel="noopener noreferrer"
-                                                                className="w-full p-3 bg-white rounded-xl mb-1 last:mb-0 flex justify-between items-center border border-gray-100 hover:border-rust hover:shadow-sm transition-all cursor-pointer group text-left block"
-                                                            >
-                                                                <div className="flex flex-col items-start min-w-0 pr-2">
-                                                                    <p className="font-bold text-sm text-charcoal truncate w-full">{place.name}</p>
-                                                                    {place.address && (
-                                                                        <p className="text-[10px] text-charcoal/60 mt-0.5 truncate w-full">
-                                                                            {place.address}
-                                                                        </p>
-                                                                    )}
-                                                                    <p className="text-[10px] uppercase opacity-60 text-charcoal mt-0.5">
-                                                                        {place.category}
-                                                                    </p>
-                                                                </div>
-                                                                <ExternalLink className="w-4 h-4 text-gray-300 group-hover:text-rust transition-colors shrink-0" />
-                                                            </a>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </div>
-                                    </motion.div>
-                                )
-                            }
-
-                            // User or Partner message
-                            return (
-                                <motion.div
-                                    key={msg.id}
-                                    initial={{ opacity: 0, scale: 0.95 }}
-                                    animate={{ opacity: 1, scale: 1 }}
-                                    className={`flex flex-col ${alignRight ? 'items-end' : 'items-start'} animate-scale-in`}
-                                >
-                                    <div
-                                        className={`p-4 max-w-[85%] text-sm font-medium leading-relaxed shadow-sm ${alignRight
-                                            ? 'bg-rust text-white rounded-t-2xl rounded-bl-2xl'
-                                            : 'bg-white text-charcoal border border-sand rounded-t-2xl rounded-br-2xl'
-                                            }`}
-                                    >
-                                        {msg.content}
-                                    </div>
-                                    <span className="text-[10px] font-bold uppercase mt-1 text-gray-400 mx-1">
-                                        {new Date(msg.created_at).toLocaleTimeString([], {
-                                            hour: '2-digit',
-                                            minute: '2-digit',
-                                        })}
-                                    </span>
-                                </motion.div>
-                            )
-                        })}
-                    </AnimatePresence>
-                    <div ref={endRef} />
-                </div>
-            </div>
-
-            {/* Footer */}
-            {!isActive ? (
-                /* Archived banner */
-                <div className="bg-sand/60 p-4 pb-8 sticky bottom-0 z-20 border-t border-sand">
-                    <div className="flex items-center justify-center gap-2 py-3">
-                        <Clock className="w-4 h-4 text-gray-400" />
-                        <span className="text-sm font-bold text-gray-400 uppercase tracking-widest">
-                            Archived
-                        </span>
-                    </div>
-                </div>
-            ) : (
-                <div className="bg-cream p-4 pb-8 sticky bottom-0 z-20 border-t border-sand relative">
-                    {/* Interested Button — floating above */}
-                    <div className="absolute left-0 right-0 -top-16 flex justify-center pointer-events-none">
-                        <button
-                            onClick={handleInterestClick}
-                            disabled={interestLoading}
-                            className={`pointer-events-auto flex items-center gap-3 px-8 py-3 rounded-full font-bold uppercase text-xs tracking-widest transition-all shadow-lg ${interested
-                                ? 'bg-teal text-white ring-2 ring-offset-2 ring-teal hover:bg-teal/80'
-                                : 'bg-white text-charcoal hover:bg-rust hover:text-white border border-sand'
-                                } disabled:opacity-70`}
-                        >
-                            <Coffee className="w-4 h-4" />
-                            {interestLoading ? '...' : interested ? 'Interested ✓' : 'Interested?'}
-                        </button>
-                    </div>
-
-                    {/* Suggested Replies / Icebreakers */}
-                    <AnimatePresence>
-                        {isLoadingSuggestions && (
-                            <motion.div
-                                key="shimmer"
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: 10 }}
-                                className="flex flex-col space-y-3 mb-4"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <Sparkles className="w-4 h-4 text-mustard fill-mustard animate-pulse" />
-                                    <span className="text-xs font-bold text-charcoal/40 uppercase tracking-widest">
-                                        Thinking...
-                                    </span>
-                                </div>
-                                <div className="flex flex-col gap-2">
-                                    <div className="h-11 rounded-xl bg-sand/60 animate-pulse" />
-                                    <div className="h-11 rounded-xl bg-sand/60 animate-pulse" />
-                                </div>
-                            </motion.div>
-                        )}
-                        {!isLoadingSuggestions && suggestions.length > 0 && (
-                            <motion.div
-                                key="suggestions"
-                                initial={{ opacity: 0, y: 10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: 10 }}
-                                className="flex flex-col space-y-3 mb-4"
-                            >
-                                <div className="flex items-center space-x-2">
-                                    <Sparkles className="w-4 h-4 text-mustard fill-mustard" />
-                                    <span className="text-xs font-bold text-charcoal uppercase tracking-widest">
-                                        {nobodyWroteYet ? 'Icebreakers' : 'Suggested Replies'}
-                                    </span>
-                                </div>
-                                <div className="flex flex-col gap-2">
-                                    {suggestions.map((opt, i) => (
-                                        <button
-                                            key={i}
-                                            onClick={() => handleSuggestionClick(opt)}
-                                            className="bg-white text-charcoal text-sm font-medium px-5 py-3 rounded-xl shadow-sm border border-sand hover:border-rust hover:text-rust transition-colors text-left flex items-center group"
-                                        >
-                                            <div className="w-2 h-2 rounded-full bg-sand mr-3 group-hover:bg-rust transition-colors shrink-0" />
-                                            {opt}
-                                        </button>
-                                    ))}
-                                </div>
-                            </motion.div>
-                        )}
-                    </AnimatePresence>
-
-                    {/* Input */}
-                    <form onSubmit={handleSend} className="flex items-center gap-2">
-                        {messages.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={fetchSuggestions}
-                                disabled={isLoadingSuggestions}
-                                title="Get AI suggestions"
-                                className="w-12 h-12 bg-white border border-sand rounded-full flex items-center justify-center hover:border-mustard transition-colors disabled:opacity-50 shrink-0"
-                            >
-                                <Sparkles className={`w-5 h-5 ${isLoadingSuggestions ? 'animate-pulse text-mustard' : 'text-gray-400'}`} />
+                    <Composer value={draft} onChange={setDraft} onSend={send} placeholder={`Write to ${name}`}>
+                        {!nobodyWrote && (
+                            <button type="button" disabled={loadingIdeas} onClick={() => getIdeas(true)} aria-label="Give me an idea" title="Give me an idea"
+                                className={`size-12 shrink-0 overflow-hidden rounded-lg active:scale-95 ${loadingIdeas ? 'waiting' : ''}`}>
+                                <svg viewBox="0 0 48 48" className="size-full" aria-hidden="true">
+                                    <rect width="48" height="48" fill={C.mustard} /><circle cx="24" cy="21" r="10" fill={C.orange} /><path d="M18,35 H30 M20,40 H28" stroke={C.ink} strokeWidth="3" />
+                                </svg>
                             </button>
                         )}
-                        <input
-                            type="text"
-                            value={newMessage}
-                            onChange={(e) => setNewMessage(e.target.value)}
-                            placeholder="Type a message..."
-                            className="flex-1 bg-white border border-sand h-12 px-5 rounded-full text-sm font-medium placeholder-gray-400 focus:outline-none focus:border-rust transition-colors"
-                        />
-                        {newMessage.trim() && (
-                            <button
-                                type="submit"
-                                className="w-12 h-12 bg-charcoal text-white rounded-full flex items-center justify-center hover:scale-105 transition-transform disabled:opacity-50"
-                            >
-                                <Send className="w-5 h-5" />
-                            </button>
-                        )}
-                    </form>
+                    </Composer>
                 </div>
             )}
-        </div>
+
+            <AnimatePresence>
+                {showPartner && <AboutPartner conversationId={conversation.id} name={name} onClose={() => setShowPartner(false)} />}
+            </AnimatePresence>
+        </main>
+    )
+}
+
+function AboutPartner({ conversationId, name, onClose }: { conversationId: string; name: string; onClose: () => void }) {
+    const [person, setPerson] = useState<PartnerProfile | null>()
+    useEffect(() => { getPartner(conversationId).then(setPerson, () => setPerson(null)) }, [conversationId])
+
+    return (
+        <motion.div role="dialog" aria-modal="true" aria-label={`About ${name}`} className="absolute inset-0 z-20 flex flex-col bg-paper"
+            initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }} transition={{ duration: 0.32, ease: [0.3, 0, 0.1, 1] }}
+            onKeyDown={e => { if (e.key === 'Escape') onClose() }}>
+            <div className="px-6 pt-[max(12px,env(safe-area-inset-top))] pb-2"><BackButton onClick={onClose} label="Close" autoFocus /></div>
+            {person === null && <p className="px-7 text-lg">I couldn’t load that. Please try again.</p>}
+            {person && (
+                <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto pb-8">
+                    <div className="grid grid-cols-2">
+                        {person.avatar_url
+                            // eslint-disable-next-line @next/next/no-img-element
+                            ? <img src={person.avatar_url} alt="" className="aspect-square w-full object-cover" />
+                            : <Pattern dials={person.sliders} className="w-full -scale-x-100" />}
+                        <Pattern dials={person.sliders} className="w-full" />
+                    </div>
+                    <div className="px-7 pt-6">
+                        <h2 className="text-[42px] leading-none font-medium">{person.first_name}{person.age ? `, ${person.age}` : ''}</h2>
+                        {person.ai_summary && <p className="mt-4 text-[21px] leading-[1.4]">{person.ai_summary}</p>}
+                        {!!person.identity_chips?.length && (
+                            <ul className="mt-6 border-t border-ink/20" aria-label="What friends say">
+                                {person.identity_chips.map(b => <li key={b} className="flex items-center gap-3 border-b border-ink/20 py-2.5 text-lg"><Tile name={b} className="size-9" />{b}</li>)}
+                            </ul>
+                        )}
+                    </div>
+                </div>
+            )}
+        </motion.div>
     )
 }

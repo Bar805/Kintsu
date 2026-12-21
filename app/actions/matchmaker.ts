@@ -7,6 +7,8 @@ import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 import { getAdminClient } from '@/lib/supabase-admin'
 import { findMatch } from '@/lib/find-match'
+import { INTENTS, intentOf, readOpenTo, writeOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
+import type { Dials } from '@/types/database'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -49,10 +51,9 @@ RULES:
 - One or two short sentences. Sound like a thoughtful friend, not a form.
 - Respond to what they actually said before asking anything.
 - Never ask something they already answered, or that is in their profile.
-- If it isn't clear whether they want a date, a friend or a work contact, find that out first.
-- For a date, make sure you know who they're interested in and roughly what age.
+- For a date, make sure you know roughly what age suits them.
 - Never name or promise specific people, or say how many there are.
-- You already opened with: "Who are you looking to meet?"
+- You already asked them: "{QUESTION}"
 
 THIS REPLY:
 {STEP}
@@ -108,45 +109,51 @@ export async function getActiveMatchRequest(): Promise<MatchRequest | null> {
 // ─── 2. getPendingMatchForUser ───────────────────────────────────────────────
 // Returns pending match requests where current user is the proposed match
 
-export async function getPendingMatchForUser(): Promise<(MatchRequest & { requester_profile: any }) | null> {
+export interface Introduction {
+    requestId: string
+    intent: Intent | null
+    reason: string | null
+    expiresAt: string
+    person: { first_name: string; age: number | null; avatar_url: string | null; identity_chips: string[] | null; ai_summary: string | null; sliders: Partial<Dials> | null }
+}
+
+export async function getPendingMatchForUser(): Promise<Introduction | null> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return null
-
-    // Expire old requests
-    const adminClient = getAdminClient()
-    await adminClient
-        .from('match_requests')
-        .update({ status: 'expired' })
-        .eq('matched_user_id', user.id)
-        .eq('status', 'pending_approval')
-        .lt('expires_at', new Date().toISOString())
 
     const { data: request } = await supabase
         .from('match_requests')
         .select('*')
         .eq('matched_user_id', user.id)
         .eq('status', 'pending_approval')
-        .order('created_at', { ascending: false })
+        .gte('expires_at', new Date().toISOString())
+        .order('created_at', { ascending: true }) // whoever has waited longest
         .limit(1)
-        .single()
-
+        .maybeSingle()
     if (!request) return null
 
-    // Fetch requester profile for the character card
-    const { data: profile } = await supabase
+    const { data: person } = await supabase
         .from('profiles')
-        .select('id, first_name, age, gender, avatar_url, bio, interests, identity_chips, ai_summary')
+        .select('first_name, age, avatar_url, identity_chips, ai_summary, sliders')
         .eq('id', request.requester_id)
         .single()
+    if (!person) return null
 
-    return { ...request, requester_profile: profile } as any
+    // Only what this person should see. What the asker told Kintsu in private stays on the server.
+    return {
+        requestId: request.id,
+        intent: intentOf(request.conversation_history),
+        reason: request.match_reason,
+        expiresAt: request.expires_at,
+        person: person as Introduction['person'],
+    }
 }
 
 // ─── 3. chatWithMatchmaker ───────────────────────────────────────────────────
 // Handles the conversational phase (AI asks follow-up questions)
 
-export async function chatWithMatchmaker(userMessage: string, requestId?: string): Promise<InterviewReply> {
+export async function chatWithMatchmaker(userMessage: string, requestId?: string, intent?: Intent): Promise<InterviewReply> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) throw new Error('Unauthorized')
@@ -179,7 +186,10 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
         request = data as MatchRequest
     }
 
-    const history = [...request.conversation_history, { role: 'user' as const, content: userMessage }]
+    // The first message carries the kind of meeting they chose. Matching relies on it.
+    const opening = !request.conversation_history.length && intent && INTENTS[intent] ? `${INTENTS[intent].opening} ` : ''
+    const history = [...request.conversation_history, { role: 'user' as const, content: opening + userMessage.slice(0, 1000) }]
+    const kind = intentOf(history)
     // The code counts turns, not the AI. It used to lose count and never finish.
     const isLast = history.filter(m => m.role === 'model').length >= INTERVIEW_TURNS - 1
 
@@ -189,9 +199,10 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
         const fill: Record<string, string> = {
             PROFILE: profile ? describeProfile(profile as unknown as ProfileForAI) : 'Unknown',
             STEP: isLast ? WRAP_UP : ASK,
+            QUESTION: kind ? INTENTS[kind].question : 'Who are you looking to meet?',
         }
         const answer = await callGeminiJson<{ reply: string; enough: boolean }>({
-            systemPrompt: INTERVIEW_PROMPT.replace(/\{(PROFILE|STEP)\}/g, (_, key) => fill[key]),
+            systemPrompt: INTERVIEW_PROMPT.replace(/\{(PROFILE|STEP|QUESTION)\}/g, (_, key) => fill[key]),
             history,
             logPrefix: '[matchmaker]',
             responseSchema: {
@@ -252,9 +263,14 @@ export async function respondToMatch(
         .eq('status', 'pending_approval')
         .single()
 
-    if (!request) return { success: false, error: 'Match request not found' }
+    if (!request) return { success: false, error: 'This one was just answered or withdrawn.' }
 
     if (accepted) {
+        // Claim it first, so a double tap can't open two conversations
+        const { data: claimed } = await adminClient.from('match_requests').update({ status: 'accepted' })
+            .eq('id', requestId).eq('status', 'pending_approval').select('id')
+        if (!claimed?.length) return { success: false, error: 'This one was just answered or withdrawn.' }
+
         // Create conversation
         const trioId = process.env.NEXT_PUBLIC_TRIO_USER_ID
 
@@ -268,7 +284,10 @@ export async function respondToMatch(
             .select()
             .single()
 
-        if (convError || !conversation) return { success: false, error: 'Failed to create conversation' }
+        if (convError || !conversation) {
+            await adminClient.from('match_requests').update({ status: 'pending_approval' }).eq('id', requestId)
+            return { success: false, error: 'That didn’t work. Please try again.' }
+        }
 
         // Add participants
         await adminClient
@@ -306,10 +325,7 @@ export async function respondToMatch(
         // Update request status
         await adminClient
             .from('match_requests')
-            .update({
-                status: 'accepted',
-                conversation_id: conversation.id,
-            })
+            .update({ conversation_id: conversation.id })
             .eq('id', requestId)
 
         return { success: true, conversationId: conversation.id }
@@ -334,28 +350,33 @@ export async function respondToMatch(
     }
 }
 
-// ─── 6. clearMatchRequestError ────────────────────────────────────────────────
-// Clears an error state and allows user to retry
+// ─── 6. cancelRequest ────────────────────────────────────────────────────────
+// Lets someone change their mind at any point before the other person answers
 
-export async function clearMatchRequestError(requestId: string): Promise<{ success: boolean }> {
+export async function cancelRequest(requestId: string): Promise<{ success: boolean }> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return { success: false }
 
-    const adminClient = getAdminClient()
-
-    // Delete the errored request so user can start fresh
-    const { error } = await adminClient
+    const { error } = await getAdminClient()
         .from('match_requests')
-        .delete()
+        .update({ status: 'expired' })
         .eq('id', requestId)
         .eq('requester_id', user.id)
-        .eq('status', 'error')
+        .in('status', ['chatting', 'searching', 'pending_approval', 'no_candidates', 'error'])
+    return { success: !error }
+}
 
-    if (error) {
-        console.error('[matchmaker] Error clearing match request:', error)
-        return { success: false }
-    }
+// ─── 7. setDatePreference ────────────────────────────────────────────────────
+// Asking for a date for the first time also says who they'd like to date
 
-    return { success: true }
+export async function setDatePreference(preference: DatePreference): Promise<{ success: boolean }> {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user || !['women', 'men', 'everyone'].includes(preference)) return { success: false }
+
+    const { data } = await supabase.from('profiles').select('looking_for').eq('id', user.id).single()
+    const { error } = await supabase.from('profiles')
+        .update({ looking_for: writeOpenTo({ ...readOpenTo(data?.looking_for), date: preference }) }).eq('id', user.id)
+    return { success: !error }
 }

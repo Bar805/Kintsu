@@ -1,8 +1,9 @@
-import type { PromptAnswer, VibeSliders } from '@/types/database'
+import type { PromptAnswer } from '@/types/database'
+import { DIALS, readDials, readOpenTo } from './profile-options'
 
 /** Every profile column the AI needs. Use this everywhere so no feature reads a half-empty profile. */
 export const PROFILE_COLUMNS =
-    'id, first_name, age, gender, bio, interests, identity_chips, sliders, prompt_answer, ai_summary'
+    'id, first_name, age, gender, bio, interests, identity_chips, sliders, prompt_answer, ai_summary, looking_for'
 
 export interface ProfileForAI {
     id: string
@@ -12,28 +13,26 @@ export interface ProfileForAI {
     bio?: string | null
     interests?: string[] | null
     identity_chips?: string[] | null
-    sliders?: Partial<VibeSliders> | null
+    sliders?: object | null
+    looking_for?: string | null
     prompt_answer?: Partial<PromptAnswer> | null
     ai_summary?: string | null
 }
 
-const SLIDER_WORDS: Record<keyof VibeSliders, [string, string]> = {
-    social_battery: ['recharges alone', 'life of the party'],
-    planning: ['spontaneous', 'likes a plan'],
-    conversation: ['more of a listener', 'more of a storyteller'],
-    thinking: ['goes with their gut', 'thinks things through logically'],
-    risk: ['prefers the familiar', 'loves taking risks'],
-}
-
-/** Turns slider numbers into words. Middle values say little, so they are left out. */
+/** Turns the dials into words. Middle values say little, so they are left out. */
 export function describeSliders(sliders: ProfileForAI['sliders']): string[] {
     if (!sliders) return []
-    return (Object.keys(SLIDER_WORDS) as (keyof VibeSliders)[]).flatMap(key => {
-        const value = sliders[key]
-        if (typeof value !== 'number' || (value > 35 && value < 65)) return []
-        const strong = value <= 15 || value >= 85 ? 'strongly: ' : ''
-        return [strong + SLIDER_WORDS[key][value >= 65 ? 1 : 0]]
+    const values = readDials(sliders)
+    return DIALS.flatMap(({ key, forAI }) => {
+        const value = values[key]
+        if (value > 35 && value < 65) return []
+        return [(value <= 15 || value >= 85 ? 'strongly: ' : '') + forAI[value >= 65 ? 1 : 0]]
     })
+}
+
+function describeOpenTo(p: ProfileForAI): string {
+    const open = readOpenTo(p.looking_for)
+    return [open.date && `dates (${open.date})`, open.friend && 'friends', open.work && 'work contacts'].filter(Boolean).join(', ')
 }
 
 /** What someone is into: the tags they picked at sign-up, plus the older "interests" field. */
@@ -59,5 +58,6 @@ export function describeProfile(p: ProfileForAI): string {
         answer && `- "${p.prompt_answer?.prompt}" ${answer}`,
         p.ai_summary && `- Summary: ${p.ai_summary}`,
         p.bio && `- Bio: ${p.bio}`,
+        `- Open to: ${describeOpenTo(p)}`,
     ].filter(Boolean).join('\n')
 }

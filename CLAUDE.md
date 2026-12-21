@@ -42,6 +42,15 @@ cream (#F9F8F4), sand (#E8E6DF), rust (#D95D39), teal (#2B6B6E), mustard (#F0C41
 
 The spec directory contains documentation for the project's workflow, data models and other logic description. A human should be able to read this directory to understand the implementation logic without reading code. The documentation files should be as concise as possible (less than 300 lines) and broken down if needed. Every time a new feature is added, th spec documentations should also have corresponding update.
 
+## Design language (read before adding a screen)
+
+- Bauhaus shapes in 1970s colors. Tokens are in `app/globals.css`, drawings in `components/art.tsx`, shared pieces in `components/ui.tsx`. Use those before making new ones.
+- One question per screen, one main button at the bottom, nothing decorative that looks tappable.
+- Text is 16px or larger. No all-caps labels, no pill-shaped tags, no emoji in the interface.
+- Kintsu speaks as "I", in plain sentences. Buttons say what the person means ("I would", "Not this time"), not what the system does.
+- Everything about dials, badges and what people are open to lives in `lib/profile-options.ts`.
+- Dating rules are enforced by `couldMeet` in code, never left to the AI.
+
 ## How the AI host works (read before touching it)
 
 - `lib/gemini.ts` is the only place that calls Gemini. Use `callGeminiJson` with a schema.

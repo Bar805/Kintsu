@@ -7,10 +7,15 @@ import { HOST, startFakeBackend, uid } from './fake-backend.mjs'
 const APP = 'http://localhost:3100'
 const BACKEND = 54990
 const ALEX = uid(1), MAYA = uid(2)
-const person = (id, first_name, extra) => ({ id, first_name, last_name: 'T', age: 28, gender: 'Female', avatar_url: '', identity_chips: ['Foodie'], sliders: { social_battery: 80 }, ...extra })
+const person = (id, first_name, extra) => ({ id, first_name, last_name: '', age: 28, gender: 'Female', avatar_url: '', identity_chips: ['Home cook'], sliders: { energy: 80 }, looking_for: 'friend,work', ...extra })
 const db = {
     logins: { 'alex@test.com': ALEX, 'maya@test.com': MAYA, 'new@test.com': uid(3) },
-    profiles: [person(ALEX, 'Alex'), person(MAYA, 'Maya'), person(HOST, 'Trio', { age: 99 }), person(uid(3), '', { age: null, identity_chips: [] })],
+    profiles: [
+        person(ALEX, 'Alex', { gender: 'Male', sliders: { energy: 30, candor: 80, structure: 85 }, ai_summary: 'Alex ranks dumplings in a spreadsheet and will defend the categories.', identity_chips: ['Night owl', 'Street food', 'Side projects'] }),
+        person(MAYA, 'Maya', { ai_summary: 'Maya cooks to unwind and is planning a trip mostly for the food.', identity_chips: ['Coffee snob', 'Bookworm', 'Traveler'] }),
+        person(HOST, 'Trio', { age: 99 }),
+        person(uid(3), null, { age: null, gender: null, identity_chips: [], sliders: null, looking_for: null }),
+    ],
     participants: [], conversations: [], messages: [], match_requests: [], trio_thoughts: [], interest_saliency: [],
 }
 
@@ -18,10 +23,12 @@ const db = {
 let mood = 'normal'
 const ai = async ({ generationConfig, system_instruction }) => {
     if (mood === 'down') return 503
+    if (generationConfig.responseMimeType === 'text/plain') return { plain: 'Noa can talk about bread for an hour and has done it at a wedding.' }
     const wants = generationConfig.responseSchema || {}
     const fields = Object.keys(wants.properties || wants.items?.properties || {})
     if (fields.includes('enough')) return { reply: system_instruction.parts[0].text.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
-    if (fields.includes('candidate')) return { candidate: 1, matchReason: 'Both love food\nBoth are curious\nBoth are night owls', introMessage: 'Alex, Maya, you both take food seriously.' }
+    if (fields.includes('question')) return { question: 'Bread is a good answer. Who gets the first slice?' }
+    if (fields.includes('candidate')) return { candidate: 1, matchReason: 'You both cook to unwind, and you both take it a little too seriously.', introMessage: 'Alex, Maya, you both take food seriously.' }
     if (fields.includes('suggestions')) return { suggestions: ['Best meal this year?', 'Do you cook?'] }
     if (fields.includes('score')) return [{ idea: 1, reasoning: 'good', score: 5 }]
     if (fields.includes('message')) {
@@ -33,6 +40,7 @@ const ai = async ({ generationConfig, system_instruction }) => {
 }
 
 const results = []
+const problems = [] // anything the browser itself complained about
 async function step(name, fn) {
     try { await fn(); results.push(true); console.log(`  pass  ${name}`) }
     catch (err) { if (process.env.E2E_SHOTS) await Promise.all(browser.contexts().flatMap(c => c.pages()).map((pg, i) => pg.screenshot({ path: `${process.env.E2E_SHOTS}/step${results.length + 1}-page${i + 1}.png` }))); results.push(false); console.log(`  FAIL  ${name}\n        ${String(err.message).split('\n').slice(0, 6).join('\n        ')}`) }
@@ -55,18 +63,23 @@ try {
     await until(() => fetch(APP).then(r => r.ok, () => false), 'the app to start', 90000)
     browser = await chromium.launch({ executablePath: process.env.CHROME_PATH || undefined, args: ['--no-sandbox'] })
     const signIn = async email => {
-        const page = await (await browser.newContext({ viewport: { width: 390, height: 844 } })).newPage()
+        const page = await (await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })).newPage()
         page.setDefaultTimeout(20000)
+        page.on('pageerror', err => problems.push(err.message))
         await page.goto(APP)
         await page.waitForTimeout(1500)
-        await page.fill('input[type=email]', email)
-        await page.fill('input[type=password]', 'password')
-        await page.click('button[type=submit]')
+        if (email.startsWith('new')) await shot(page, '00-welcome')
+        await page.click('text=I have an account')
+        if (email.startsWith('new')) await shot(page, '01-signin')
+        await page.fill('input[name=email]', email)
+        await page.fill('input[name=password]', 'password')
+        await page.click('button:has-text("Sign in")')
         await page.waitForURL('**/dashboard**')
         return page
     }
+    const shot = async (page, name) => { if (process.env.E2E_SHOTS) { await page.waitForTimeout(700); await page.addStyleTag({ content: 'nextjs-portal{display:none}' }); await page.screenshot({ path: `${process.env.E2E_SHOTS}/${name}.png` }) } }
     const say = async (page, text) => {
-        await page.fill('input[placeholder="Type a message..."]', text)
+        await page.locator('textarea').last().fill(text)
         await page.keyboard.press('Enter')
     }
     const alex = await signIn('alex@test.com')
@@ -77,42 +90,100 @@ try {
     await step('sign-up works from start to finish, and turns away anyone under 18', async () => {
         const page = await signIn('new@test.com')
         await page.waitForURL('**/profile')
-        const names = page.locator('input[type=text]')
-        await names.nth(0).fill('Kid'); await names.nth(1).fill('T')
-        await page.selectOption('select', 'Other')
-        await page.fill('input[type=number]', '16')
-        assert(await page.locator('button:has-text("Continue")').isDisabled())
-        await page.fill('input[type=number]', '18')
-        assert(await page.locator('button:has-text("Continue")').isEnabled())
+        const next = page.locator('button:has-text("Continue")')
+        await page.fill('input[name=name]', 'Noa')
+        await page.click('button:has-text("Woman")')
+        await page.fill('input[name=age]', '16')
+        assert(await next.isDisabled())
+        await page.fill('input[name=age]', '29')
+        await shot(page, '02-basics')
+        await next.click()
 
-        // ...and an adult can go all the way through
-        await names.nth(0).fill('Noa')
-        await page.click('button:has-text("Continue")')
-        await page.getByText('Your Vibe').waitFor()
-        await page.click('button:has-text("Continue")')
-        await page.click('text=Night Owl')
-        await page.click('button:has-text("Continue")')
-        await page.click('button:has-text("Save Profile")')
-        await page.getByText('Request Connection').waitFor()
+        await page.getByText('What are you open to?').waitFor()
+        assert(await next.isDisabled())
+        await page.click('role=switch[name=/Friends/]')
+        await page.click('role=switch[name=/Dates/]')
+        assert(await next.isDisabled(), 'dates needs an answer to "with whom"')
+        await page.click('button:has-text("Everyone")')
+        await shot(page, '03-open')
+        await next.click()
+
+        await page.getByText('How are you, mostly?').waitFor()
+        await page.waitForTimeout(400)
+        const dial = await page.locator('.dial').first().boundingBox()
+        await page.mouse.move(dial.x + 44, dial.y + 44)
+        await page.mouse.down()
+        await page.mouse.move(dial.x + 200, dial.y + 44, { steps: 6 })
+        await page.mouse.up()
+        await page.getByText('Full rooms').waitFor()
+        await shot(page, '04-dials')
+        await page.click('button:has-text("That’s me")')
+
+        await page.getByText('What would a friend say').waitFor()
+        await page.click('role=button[name="Night owl"]')
+        await page.click('role=tab[name="Table"]')
+        await page.click('role=button[name="Baker"]')
+        await page.click('role=button[name="Home cook"]')
+        await page.fill('input[placeholder="Or write your own"]', 'Bad at cards')
+        await page.click('button:has-text("Add")')
+        await shot(page, '05-badges')
+        await page.click('role=button[name="Street food"]')
+        await page.click('role=button[name="Wine person"]') // a sixth: refused
+        await page.getByText('All five places are taken').waitFor()
+        await next.click()
+
+        await page.getByText('talk about for an hour').waitFor()
+        await say(page, 'Bread')
+        await page.getByText('Who gets the first slice?').waitFor()
+        await shot(page, '06-story')
+        await say(page, 'My grandmother')
+        await page.getByText('How I’d introduce you').waitFor()
+        await shot(page, '07-intro')
+        await page.click('button:has-text("Start meeting people")')
+        await page.getByText('Who would you like to meet?').waitFor()
+
         const saved = db.profiles.find(p => p.id === uid(3))
-        assert.deepEqual([saved.first_name, saved.age, saved.identity_chips], ['Noa', 18, ['Night Owl']])
+        assert.deepEqual(
+            [saved.first_name, saved.age, saved.looking_for, saved.identity_chips, saved.sliders.energy > 90],
+            ['Noa', 29, 'date:everyone,friend', ['Night owl', 'Baker', 'Home cook', 'Bad at cards', 'Street food'], true])
+        assert(saved.ai_summary.includes('bread') && saved.prompt_answer.answer.includes('grandmother'))
+        await page.click('role=link[name="You"]')
+        await page.getByText('Sign out').waitFor()
+        await shot(page, '15-you')
         db.profiles.splice(db.profiles.indexOf(saved), 1) // keep her out of the next steps
     })
 
+    await step('changing one thing later saves it, and going back changes nothing', async () => {
+        await alex.click('role=link[name="You"]')
+        await alex.click('text=What friends say')
+        await alex.click('role=button[name="Remove Side projects"]')
+        await alex.click('role=button[name="Cancel"]')
+        await alex.getByText('Night owl, Street food, Side projects').waitFor()
+        await alex.click('text=What friends say')
+        await alex.click('role=button[name="Runner"]')
+        await alex.click('button:has-text("Save")')
+        await alex.getByText('Side projects, Runner').waitFor()
+        await alex.click('role=link[name="Home"]')
+        await alex.getByText('Who would you like to meet?').waitFor()
+        await shot(alex, '08-home-first')
+    })
+
+    const box = page => page.locator('textarea').last()
     await step('an AI outage in the interview gives the words back', async () => {
-        await alex.click('text=Request Connection')
+        await alex.click('role=button[name=/^A friend/]')
         mood = 'down'
         await say(alex, 'someone funny')
-        await until(async () => await alex.inputValue('input[placeholder="Type a message..."]') === 'someone funny', 'the text to come back')
+        await until(async () => await box(alex).inputValue() === 'someone funny', 'the text to come back')
         mood = 'normal'
     })
 
     await step('an unfinished interview is still there after leaving', async () => {
-        await alex.keyboard.press('Enter')
+        await box(alex).press('Enter')
         await alex.getByText('What makes you laugh?').waitFor()
+        await shot(alex, '09-interview')
         await alex.reload()
-        await alex.click('text=Request Connection')
-        await alex.getByText('someone funny').waitFor()
+        await alex.click('text=We were in the middle of something')
+        await alex.getByText('someone funny', { exact: true }).waitFor()
         await alex.getByText('What makes you laugh?').waitFor()
     })
 
@@ -121,18 +192,28 @@ try {
         await alex.getByText('What makes you laugh?').nth(1).waitFor()
         await say(alex, 'and cooks')
         await alex.getByText('I will be in touch').waitFor()
+        await alex.click('button:has-text("Sounds good")')
         await until(() => db.match_requests[0].status === 'pending_approval', 'a match')
+        await alex.getByText('I’ve asked someone').waitFor()
+        await shot(alex, '10-asked')
         assert.equal(db.match_requests.length, 1)
         assert.equal(db.match_requests[0].matched_user_id, MAYA)
     })
 
     await step('the other person accepts, and the host introduces them', async () => {
         await maya.reload()
-        await maya.click('text=Match Found')
-        await maya.getByText('Both love food').waitFor()
-        await maya.click('text=Let\'s chat')
+        await maya.getByText('Alex would like to meet you').waitFor()
+        await shot(maya, '11-home-waiting')
+        await maya.click('text=Alex would like to meet you')
+        await maya.getByText('is looking for a friend').waitFor()
+        await maya.getByText('You both cook to unwind').waitFor()
+        await shot(maya, '12-introduction')
+        assert(!(await maya.content()).includes('dry humour'), 'what Alex said in private must not reach Maya')
+        await maya.click('button:has-text("Meet Alex")')
         await maya.getByText('you both take food seriously').waitFor()
-        await maya.getByText('Best meal this year?').waitFor() // icebreakers show up
+        await maya.getByText('Best meal this year?').waitFor() // ideas for how to start
+        await shot(maya, '13-new-conversation')
+        assert.equal(db.conversations.length, 1)
     })
 
     await step('messages can be sent back to back without waiting for the AI', async () => {
@@ -151,6 +232,19 @@ try {
         assert.equal(hostLines()[1], 'Maya, ask Alex about the dumplings.')
     })
 
+    await step('saying "I would" stays secret until both say it', async () => {
+        await alex.reload()
+        await alex.click('button:has-text("I would")')
+        await alex.getByText('I’ll only say something if Maya feels the same').waitFor()
+        await shot(alex, '14-conversation')
+        await maya.reload()
+        await maya.getByText('Would you meet Alex in person?').waitFor()
+        assert(!(await maya.content()).includes(`interested_user_ids\\":[\\"${ALEX}`), 'Maya\'s browser must not receive Alex\'s answer')
+        await alex.click('role=button[name="About Maya"]')
+        await alex.getByText('planning a trip mostly for the food').waitFor()
+        await alex.click('role=button[name="Close"]')
+    })
+
     await step('backstage text never reaches the chat', async () => {
         mood = 'leaking'
         const before = db.trio_thoughts.length
@@ -162,11 +256,55 @@ try {
         mood = 'normal'
     })
 
+    await step('suggested places show up as places, not code', async () => {
+        const place = (name, address) => ({ name, address, category: 'cafe', mapsQuery: name })
+        db.messages.push({ id: uid(900), conversation_id: db.conversations[0].id, sender_id: HOST, is_ai_generated: true, created_at: new Date(Date.now() + 1e6).toISOString(),
+            content: `It turns out you'd both like to do this in person. Two places that might suit you:\n\n[MEETUP_PLACES]${JSON.stringify([place('Example Dumpling House', '12 Sample Street'), place('Example Coffee Bar', '40 Sample Avenue')])}[/MEETUP_PLACES]` })
+        await alex.reload()
+        await alex.getByText('Example Dumpling House').waitFor()
+        assert(!(await alex.locator('main').innerText()).includes('MEETUP'))
+        await shot(alex, '16-places')
+    })
+
+    await step('every screen fits a small phone', async () => {
+        await alex.setViewportSize({ width: 320, height: 568 })
+        for (const path of ['/dashboard', '/dashboard/profile', `/dashboard?conversationId=${db.conversations[0].id}`]) {
+            await alex.goto(APP + path)
+            await alex.waitForTimeout(500)
+            assert(await alex.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.overflow-y-auto')].every(el => el.scrollWidth <= el.clientWidth)), `${path} is too wide`)
+        }
+        await alex.goto(`${APP}/dashboard/profile`)
+        await alex.click('text=How you are')
+        await shot(alex, '17-small-dials')
+        await alex.click('role=button[name="Cancel"]')
+        await alex.click('text=What friends say')
+        await shot(alex, '18-small-badges')
+        await alex.setViewportSize({ width: 1280, height: 800 })
+        await alex.goto(`${APP}/dashboard`)
+        await shot(alex, '19-computer')
+        await alex.setViewportSize({ width: 390, height: 844 })
+    })
+
+    await step('someone can change their mind and stop a search', async () => {
+        await alex.goto(`${APP}/dashboard`)
+        await alex.click('role=button[name=/^A date/]')
+        await alex.click('button:has-text("Women")')
+        await alex.getByText('easy to be around').waitFor()
+        assert.equal(db.profiles.find(p => p.id === ALEX).looking_for, 'date:women,friend,work')
+        for (const text of ['kind', 'curious', 'around 30']) { await say(alex, text); await alex.waitForTimeout(900) }
+        await alex.click('button:has-text("Sounds good")')
+        await alex.getByText('Nobody I’d stand behind yet').waitFor() // Maya never said yes to dates
+        await alex.click('button:has-text("Ask again")')
+        await alex.getByText('Who would you like to meet?').waitFor()
+        await shot(alex, '08-home')
+    })
+
     await step('a used-up email link explains itself instead of showing an error page', async () => {
         const page = await browser.newPage()
         await page.goto(`${APP}/auth/callback`)
         await page.getByText('That link has expired').waitFor()
     })
+    await step('the browser reported no errors along the way', async () => assert.deepEqual([...new Set(problems)], []))
 } catch (err) {
     results.push(false)
     console.error(err)

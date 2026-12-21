@@ -6,7 +6,7 @@ vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
 vi.mock('@/utils/supabase/server', () => ({ createClient: async () => state.db }))
 vi.mock('next/server', () => ({ after: (fn: any) => { state.background.push(fn) } }))
 
-import { chatWithMatchmaker, getActiveMatchRequest } from '@/app/actions/matchmaker'
+import { chatWithMatchmaker, getActiveMatchRequest, getPendingMatchForUser } from '@/app/actions/matchmaker'
 import { findMatch } from '@/lib/find-match'
 
 const person = (id: string, extra = {}) => ({ id, first_name: id, age: 27, identity_chips: ['Foodie'], sliders: { social_battery: 10 }, ...extra })
@@ -70,11 +70,11 @@ describe('choosing a match', () => {
     it('never offers the host, minors, unfinished profiles or people already declined', async () => {
         const ai = setup([
             person('alex'), person('host', { age: 99 }), person('kid', { age: 16 }),
-            person('blank', { identity_chips: [] }), person('no'), person('maya', { sliders: { conversation: 90 } }),
+            person('blank', { identity_chips: [] }), person('no'), person('maya', { sliders: { candor: 90 } }),
         ], { ...request, declined_user_ids: ['no'] }, PICK)
         await findMatch('r')
         expect(saved()).toMatchObject({ status: 'pending_approval', matched_user_id: 'maya' })
-        expect(ai.prompts[0]).toContain('more of a storyteller')
+        expect(ai.prompts[0]).toContain('direct, says what they think')
         expect(ai.prompts[0]).toContain('recharges alone') // the person asking is considered too
         expect(ai.prompts[0]).not.toContain('#2')
     })
@@ -89,5 +89,29 @@ describe('choosing a match', () => {
         setup([person('alex'), person('maya')], request, 503, 503)
         await findMatch('r')
         expect(saved().status).toBe('error')
+    })
+
+    it('only offers dates when both people said yes to each other', async () => {
+        const ai = setup([
+            person('alex', { gender: 'Male', looking_for: 'date:women' }),
+            person('friendsonly', { gender: 'Female', looking_for: 'friend' }),
+            person('likeswomen', { gender: 'Female', looking_for: 'date:women' }),
+            person('aman', { gender: 'Male', looking_for: 'date:men' }),
+            person('older', { gender: 'Female', looking_for: 'Someone to hike with' }),
+            person('maya', { gender: 'Female', looking_for: 'date:men,friend' }),
+        ], { ...request, conversation_history: [{ role: 'user', content: "I'm looking for a date. Someone kind" }] }, PICK)
+        await findMatch('r')
+        expect(saved().matched_user_id).toBe('maya')
+        expect(ai.prompts[0]).not.toContain('#2')
+    })
+})
+
+describe('introductions', () => {
+    it('never shows the other person what was said to Kintsu in private', async () => {
+        setup([person('alex'), person('sam')], null)
+        state.db.tables.match_requests.push({ id: 'x', requester_id: 'sam', matched_user_id: 'alex', status: 'pending_approval', expires_at: '2999', match_reason: 'You both cook.', conversation_history: [{ role: 'user', content: "I'm looking for a friend. My last one betrayed me" }] })
+        const intro = await getPendingMatchForUser()
+        expect(intro).toMatchObject({ intent: 'friend', reason: 'You both cook.' })
+        expect(JSON.stringify(intro)).not.toContain('betrayed')
     })
 })

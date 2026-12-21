@@ -33,12 +33,13 @@ export interface Participant {
   joined_at: string;
 }
 
-export interface VibeSliders {
-  social_battery: number;
-  planning: number;
-  conversation: number;
-  thinking: number;
-  risk: number;
+/** 0 to 100 each. Older profiles may hold different names: always read them with readDials(). */
+export interface Dials {
+  energy: number;
+  curiosity: number;
+  structure: number;
+  candor: number;
+  feeling: number;
 }
 
 export interface PromptAnswer {
@@ -59,7 +60,7 @@ export interface Profile {
   interests?: string[] | null;
   looking_for?: string | null;
   // Identity Stack fields
-  sliders?: VibeSliders | null;
+  sliders?: Partial<Dials> | null;
   identity_chips?: string[] | null;
   prompt_answer?: PromptAnswer | null;
   ai_summary?: string | null;
@@ -69,4 +70,6 @@ export interface Profile {
 export interface ConversationWithDetails extends Conversation {
   partner_name?: string;
   partner_avatar?: string;
+  partner_dials?: Partial<Dials> | null;
+  last_message?: string;
 }

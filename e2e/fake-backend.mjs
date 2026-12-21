@@ -23,7 +23,7 @@ export function startFakeBackend(port, tables, ai) {
         if (url.pathname.startsWith('/gemini')) {
             if (url.pathname.endsWith(':embedContent')) return send(200, { embedding: { values: Array(768).fill(0.1) } })
             const answer = await ai(JSON.parse(body))
-            return typeof answer === 'number' ? send(answer, {}) : send(200, { candidates: [{ content: { parts: [{ text: JSON.stringify(answer) }] } }] })
+            return typeof answer === 'number' ? send(answer, {}) : send(200, { candidates: [{ content: { parts: [{ text: answer.plain ?? JSON.stringify(answer) }] } }] })
         }
         if (url.pathname === '/auth/v1/token') {
             const id = tables.logins[JSON.parse(body).email]
@@ -45,7 +45,7 @@ export function startFakeBackend(port, tables, ai) {
             const list = arg.replace(/^\(|\)$/g, '').replaceAll('"', '').split(',')
             return row => {
                 const v = row[key] ?? null
-                const hit = { eq: String(v) === arg, neq: String(v) !== arg, in: list.includes(String(v)), lt: v !== null && v < arg, gte: v !== null && Number(v) >= Number(arg), is: v === value(arg) }[op]
+                const hit = { eq: String(v) === arg, neq: String(v) !== arg, in: list.includes(String(v)), lt: v !== null && v < arg, gte: v !== null && (isNaN(arg) ? v >= arg : Number(v) >= Number(arg)), is: v === value(arg) }[op]
                 return not ? !hit : hit
             }
         })

@@ -3,7 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 // NEW: Import the raw client generator for Admin usage
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
-import { ConversationWithDetails, Message, Participant } from '@/types/database'
+import { ConversationWithDetails, Dials, Message, Participant } from '@/types/database'
 import { after } from 'next/server'
 import { runHostWorkflow } from '@/lib/host-workflow'
 
@@ -51,12 +51,12 @@ export async function getConversations(): Promise<ConversationWithDetails[]> {
         .map(conv => conv.participants.find((p: Participant) => p.user_id !== user.id)?.user_id)
         .filter((id): id is string => !!id)
 
-    const profileMap = new Map<string, { first_name: string; avatar_url: string }>()
+    const profileMap = new Map<string, { first_name: string; avatar_url: string; sliders: Partial<Dials> | null }>()
 
     if (partnerIds.length > 0) {
         const { data: profiles } = await supabase
             .from('profiles')
-            .select('id, first_name, avatar_url')
+            .select('id, first_name, avatar_url, sliders')
             .in('id', partnerIds)
 
         if (profiles) {
@@ -64,10 +64,21 @@ export async function getConversations(): Promise<ConversationWithDetails[]> {
                 profileMap.set(profile.id, {
                     first_name: profile.first_name || 'Unknown',
                     avatar_url: profile.avatar_url || '',
+                    sliders: profile.sliders || null,
                 })
             }
         }
     }
+
+    // The latest line of each chat, for the list
+    const { data: recent } = await supabase
+        .from('messages')
+        .select('conversation_id, content, sender_id, created_at')
+        .in('conversation_id', conversationIds)
+        .order('created_at', { ascending: false })
+        .limit(300)
+    const latest = new Map<string, { content: string; sender_id: string; created_at: string }>()
+    for (const m of recent || []) if (!latest.has(m.conversation_id)) latest.set(m.conversation_id, m)
 
     const conversationsWithDetails: ConversationWithDetails[] = conversations.map(conv => {
         const partner = conv.participants.find((p: Participant) => p.user_id !== user.id)
@@ -79,16 +90,41 @@ export async function getConversations(): Promise<ConversationWithDetails[]> {
             is_active: conv.is_active,
             timer_expires_at: conv.timer_expires_at || null,
             last_message_sender_id: conv.last_message_sender_id || null,
-            interested_user_ids: conv.interested_user_ids || [],
+            // Never send the other person's answer to the browser: it's meant to stay secret
+            interested_user_ids: (conv.interested_user_ids || []).filter((id: string) => id === user.id),
             meetup_suggested: conv.meetup_suggested || false,
             meetup_trigger_after: conv.meetup_trigger_after || null,
             user_ids_who_messaged: conv.user_ids_who_messaged || [],
             partner_name: profile?.first_name || 'Unknown',
             partner_avatar: profile?.avatar_url || '',
+            partner_dials: profile?.sliders || null,
+            last_message: preview(latest.get(conv.id), user.id),
         }
     })
 
-    return conversationsWithDetails
+    const lastActivity = (c: ConversationWithDetails) => latest.get(c.id)?.created_at || c.created_at
+    return conversationsWithDetails.sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)))
+}
+
+function preview(message: { content: string; sender_id: string } | undefined, me: string): string {
+    if (!message) return ''
+    const text = message.content.replace(/\s*\[MEETUP_PLACES\][\s\S]*/, '').trim()
+    return message.sender_id === me ? `You: ${text}` : text
+}
+
+export interface PartnerProfile { first_name: string; age: number | null; avatar_url: string | null; identity_chips: string[] | null; ai_summary: string | null; sliders: Partial<Dials> | null }
+
+/** What you can see about someone you're already talking to. */
+export async function getPartner(conversationId: string): Promise<PartnerProfile | null> {
+    const supabase = await createClient()
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return null
+    const { data: people } = await supabase.from('participants').select('user_id').eq('conversation_id', conversationId)
+    if (!people?.some(p => p.user_id === user.id)) return null
+    const partner = people.find(p => p.user_id !== user.id)
+    if (!partner) return null
+    const { data } = await supabase.from('profiles').select('first_name, age, avatar_url, identity_chips, ai_summary, sliders').eq('id', partner.user_id).single()
+    return data as PartnerProfile | null
 }
 
 export async function getMessages(conversationId: string): Promise<Message[]> {

@@ -108,7 +108,7 @@ describe('when the host may speak', () => {
         await runHostWorkflow('c', '5')
         expect(posted()).toEqual(['Maya, ask Alex about dumplings.'])
         expect(ai.prompts.join()).toContain('Coffee Snob')
-        expect(ai.prompts.join()).toContain('life of the party')
+        expect(ai.prompts.join()).toContain('gets energy from people')
         expect(state.db.tables.trio_thoughts[0].was_selected).toBe(true)
     })
 
@@ -136,7 +136,7 @@ describe('knowing people', () => {
     it('uses the tags picked at sign-up and puts the sliders into words', () => {
         const [alex] = profiles()
         expect(interestsOf(alex)).toEqual(['Foodie'])
-        expect(describeProfile(alex)).toContain('strongly: life of the party')
+        expect(describeProfile(alex)).toContain('strongly: gets energy from people')
         expect(describeProfile(alex)).not.toContain('risk')
     })
 

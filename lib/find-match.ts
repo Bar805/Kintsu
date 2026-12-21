@@ -1,9 +1,9 @@
 import { getAdminClient } from './supabase-admin'
 import { callGeminiJson } from './gemini'
 import { cleanHostMessage } from './host-voice'
+import { MIN_AGE, couldMeet, intentOf } from './profile-options'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-context'
 
-export const MIN_AGE = 18
 const POOL_SIZE = 30
 
 const MATCH_PROMPT = `
@@ -19,15 +19,16 @@ PEOPLE YOU COULD INTRODUCE:
 {CANDIDATES}
 
 HOW TO CHOOSE:
-1. Anything they stated as a requirement (dating or friendship, gender, age, and so on) is a hard limit.
+1. {KIND}Anything they stated as a requirement (such as age, place or language) is a hard limit.
 2. Then, how well the two would get on. Use both people's personality and interests, not only the asker's wish list.
    Similar isn't always better: a storyteller and a listener often suit each other.
 3. Consider whether the OTHER person would be glad to be introduced too.
 4. If nobody truly fits, answer 0. No introduction beats a bad one.
 
 candidate: the number of your choice, or 0.
-matchReason: shown to the other person. Exactly 3 short lines separated by line breaks, 8 words each at most.
-Specific and true, based only on the profiles. Never reveal private things the asker told you.
+matchReason: one or two sentences to the person you chose, saying why they'd enjoy meeting the asker. Speak to them as "you".
+For example: "You both cook to unwind, and you'd both rather talk until two than go out until two."
+Specific and true, based only on the two profiles. Never reveal anything the asker told you in private. No exclamation marks.
 introMessage: what you post once both say yes. Speak to both by name. Two sentences at most. Never say "we".
 `
 
@@ -59,7 +60,10 @@ export async function findMatch(requestId: string): Promise<void> {
         const { data: rows, error: poolError } = await db.from('profiles').select(PROFILE_COLUMNS).gte('age', MIN_AGE).limit(500)
         if (poolError) throw poolError
 
-        const pool = shuffle(((rows || []) as unknown as ProfileForAI[]).filter(isReady).filter(p => !excluded.has(p.id))).slice(0, POOL_SIZE)
+        const asker = (requester || { id: request.requester_id }) as unknown as ProfileForAI
+        const intent = intentOf(request.conversation_history)
+        const pool = shuffle(((rows || []) as unknown as ProfileForAI[])
+            .filter(p => isReady(p) && !excluded.has(p.id) && couldMeet(intent, asker, p))).slice(0, POOL_SIZE)
 
         const noMatch = () => db.from('match_requests').update({ status: 'no_candidates' }).eq('id', requestId)
         if (!pool.length) {
@@ -68,13 +72,14 @@ export async function findMatch(requestId: string): Promise<void> {
         }
 
         const fill: Record<string, string> = {
-            REQUESTER: describeProfile((requester || { id: request.requester_id }) as unknown as ProfileForAI),
+            REQUESTER: describeProfile(asker),
+            KIND: intent ? `They want ${{ date: 'a date', friend: 'a friend', work: 'a work contact' }[intent]}, and everyone below is open to that. ` : '',
             CONVERSATION: (request.conversation_history || [])
                 .map((m: { role: string; content: string }) => `${m.role === 'user' ? 'Them' : 'You'}: ${m.content}`).join('\n'),
             CANDIDATES: pool.map((p, i) => `#${i + 1} ${describeProfile(p)}`).join('\n\n'),
         }
         const choice = await callGeminiJson<{ candidate: number; matchReason: string; introMessage: string }>({
-            prompt: MATCH_PROMPT.replace(/\{(REQUESTER|CONVERSATION|CANDIDATES)\}/g, (_, key) => fill[key]),
+            prompt: MATCH_PROMPT.replace(/\{(REQUESTER|CONVERSATION|CANDIDATES|KIND)\}/g, (_, key) => fill[key]),
             logPrefix: '[matchmaker]',
             responseSchema: {
                 type: 'OBJECT',

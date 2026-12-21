@@ -1,123 +1,114 @@
 @import "tailwindcss";
 
 @theme {
-    --color-cream: #F9F8F4;
-    --color-sand: #E8E6DF;
-    --color-rust: #D95D39;
-    --color-teal: #2B6B6E;
-    --color-mustard: #F0C419;
-    --color-charcoal: #2D2D2D;
-    --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    --color-paper: #EFE4D0;
+    --color-shade: #E3D3B8;
+    --color-ink: #38211A;
+    --color-orange: #BF4720;
+    --color-teal: #1B5658;
+    --color-mustard: #E2A72E;
+    --color-tan: #D9B99B;
+    --font-sans: "Jost Variable", "Century Gothic", system-ui, sans-serif;
 }
 
-/* Force the app to fill the screen */
 html,
 body {
     height: 100%;
     margin: 0;
-    padding: 0;
-    background-color: #F9F8F4;
-    overflow: hidden;
+    background-color: var(--color-shade);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 17px;
+    -webkit-tap-highlight-color: transparent;
 }
 
-* {
-    box-sizing: border-box;
-    border-color: #E8E6DF;
+h1,
+h2 {
+    letter-spacing: -0.02em;
+    text-wrap: balance;
 }
 
-/* Hide scrollbar for clean UI but allow scroll */
-.no-scrollbar::-webkit-scrollbar {
-    display: none;
+p {
+    text-wrap: pretty;
 }
 
-.no-scrollbar {
-    -ms-overflow-style: none;
+button {
+    cursor: pointer;
+}
+
+button:disabled {
+    cursor: default;
+}
+
+:focus-visible {
+    outline: 3px solid var(--color-orange);
+    outline-offset: 2px;
+}
+
+input:focus-visible,
+textarea:focus-visible {
+    outline: 2px solid var(--color-ink);
+}
+
+::selection {
+    background: var(--color-mustard);
+}
+
+.quiet-scroll {
     scrollbar-width: none;
 }
 
-/* Kintsu Animations */
-@keyframes fadeIn {
-    from {
-        opacity: 0;
-    }
+.quiet-scroll::-webkit-scrollbar {
+    display: none;
+}
 
+/* The dial's real control is invisible, so its focus ring is drawn on the dial */
+.dial input:focus-visible+svg {
+    outline: 3px solid var(--color-orange);
+    outline-offset: 2px;
+}
+
+@keyframes turn {
     to {
-        opacity: 1;
+        transform: rotate(360deg);
     }
 }
 
-@keyframes fadeInUp {
-    from {
-        opacity: 0;
-        transform: translateY(10px);
-    }
-
-    to {
-        opacity: 1;
-        transform: translateY(0);
-    }
+.turning {
+    animation: turn 9s linear infinite;
+    transform-origin: center;
+    transform-box: fill-box;
 }
 
-@keyframes scaleIn {
-    from {
-        opacity: 0;
-        transform: scale(0.9);
-    }
+.turning-back {
+    animation: turn 13s linear infinite reverse;
+    transform-origin: center;
+    transform-box: fill-box;
+}
 
-    to {
-        opacity: 1;
-        transform: scale(1);
+@keyframes wait {
+    50% {
+        opacity: .25;
     }
 }
 
-.animate-fade-in {
-    animation: fadeIn 0.5s ease-out;
+.waiting>* {
+    animation: wait 1.2s ease-in-out infinite;
 }
 
-.animate-fade-in-up {
-    animation: fadeInUp 0.5s ease-out;
+.waiting>*:nth-child(2) {
+    animation-delay: .2s;
 }
 
-.animate-scale-in {
-    animation: scaleIn 0.3s ease-out;
+.waiting>*:nth-child(3) {
+    animation-delay: .4s;
 }
 
-/* Vibe Slider — cross-browser custom range input */
-.vibe-slider {
-    -webkit-appearance: none;
-    appearance: none;
-    background: transparent;
-    cursor: pointer;
-}
+@media (prefers-reduced-motion: reduce) {
 
-.vibe-slider::-webkit-slider-thumb {
-    -webkit-appearance: none;
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #2D2D2D;
-    border: 3px solid white;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-    cursor: pointer;
-    margin-top: -6px;
-}
-
-.vibe-slider::-moz-range-thumb {
-    width: 24px;
-    height: 24px;
-    border-radius: 50%;
-    background: #2D2D2D;
-    border: 3px solid white;
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
-    cursor: pointer;
-}
-
-.vibe-slider::-webkit-slider-runnable-track {
-    height: 12px;
-    background: transparent;
-}
-
-.vibe-slider::-moz-range-track {
-    height: 12px;
-    background: transparent;
+    .turning,
+    .turning-back,
+    .waiting>* {
+        animation: none;
+    }
 }
