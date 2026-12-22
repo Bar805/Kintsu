@@ -63,3 +63,7 @@ The spec directory contains documentation for the project's workflow, data model
 - `npm run sim` has bots talk while the real host listens (real AI, no database) and writes a report to `test conversations/`. Run it before and after changing the host's prompts or dials.
 - Pass `fast: true` only for replies someone is waiting on: it skips thinking. Every caller must handle failure. In the matchmaking interview, say honestly that the AI isn't responding. Never fill in with a stock question: matching depends on real answers. 
 - `message_memory` is no longer written or read. The table can stay.
+
+## Before you change or remove something
+- `spec/FEATURES.md` lists what the app does. Read it first, build on what exists, and never drop a feature silently: tell Bar in plain words what changes, and update the list.
+- `node preview/build.mjs <folder>` builds one page with the real screens and logic, a made-up database and the viewer's own Claude account as the AI. Bar clicks through it and comments. A new screen or state gets a scene in `preview/scenes.ts`.

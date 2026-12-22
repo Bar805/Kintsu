@@ -270,6 +270,23 @@ try {
         await shot(alex, '16-places')
     })
 
+    await step('the 24-hour clock stops once both have written, and closes a chat where they didn’t', async () => {
+        const saved = db.conversations[0]
+        assert.equal(saved.timer_expires_at, null)
+        const [a, b] = db.participants.filter(p => p.conversation_id === saved.id).map(p => p.user_id)
+        const open = { ...saved, id: uid(950), user_ids_who_messaged: [], interested_user_ids: [], meetup_suggested: false, timer_expires_at: new Date(Date.now() + 36e5).toISOString() }
+        db.conversations.push(open)
+        db.participants.push(...[a, b].map(user_id => ({ conversation_id: open.id, user_id })))
+        await alex.goto(`${APP}/dashboard?conversationId=${open.id}`)
+        await alex.getByText('or this one closes').waitFor()
+        open.timer_expires_at = new Date(Date.now() - 1000).toISOString()
+        await alex.reload()
+        await alex.getByText('didn’t both say hello in time').waitFor()
+        assert.equal(open.is_active, false)
+        assert.equal(saved.is_active, true)
+        db.conversations.pop(); db.participants.splice(-2)
+    })
+
     await step('every screen fits a small phone', async () => {
         await alex.setViewportSize({ width: 320, height: 568 })
         for (const path of ['/dashboard', '/dashboard/profile', `/dashboard?conversationId=${db.conversations[0].id}`]) {
