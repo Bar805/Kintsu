@@ -1,6 +1,6 @@
 import { getAdminClient } from './supabase-admin'
 import { MOMENTS, getCognitiveConfig, type Moment } from './cognitive-config'
-import { askAIJson } from './ai'
+import { BETTER_WRITER, askAIJson } from './ai'
 import { cleanHostMessage } from './host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-context'
 import { loadPrompt } from './prompt-loader'
@@ -28,23 +28,41 @@ export const messagesSinceHost = (messages: ChatMessage[]) => {
     return messages.length - 1 - last
 }
 
-/** Free checks, oldest message first. No AI is called unless this says yes. */
-export function isHostsTurn(messages: ChatMessage[], minMessagesBetween: number): 'no' | 'yes' | 'if asked' {
+/** Free check, oldest message first. No AI is called unless this says yes. */
+export function worthALook(messages: ChatMessage[]): boolean {
     const last = messages.at(-1)
-    if (!last || last.is_ai_generated) return 'no'
+    if (!last || last.is_ai_generated) return false
     const people = new Set(messages.filter(m => !m.is_ai_generated).map(m => m.sender_id))
-    // It waits longer each time it has spoken, so it fades out of a conversation instead of running it
-    const timesSpoken = Math.max(0, messages.filter(m => m.is_ai_generated).length - 1) // the introduction doesn't count
-    if (people.size >= 2 && messagesSinceHost(messages) >= minMessagesBetween + 2 * timesSpoken) return 'yes'
-    // Its name came up. The AI can tell asking from mentioning, but out of turn it may only answer.
-    return /\bkintsu\b/i.test(last.content) ? 'if asked' : 'no'
+    // Before both have said something, it only looks if someone turns to it by name
+    return people.size >= 2 || /\bkintsu\s*[,?:]|^\W*(hey |hi |ok )?kintsu (what|who|how|why|can|could|do|are|help|give|tell|should)\b/i.test(last.content)
+}
+
+/** The code has the last word on whether Kintsu speaks. `spokenIn` lists the moments it already spoke in. */
+export function maySpeak(speaks: ReturnType<typeof getCognitiveConfig>['SPEAKS'], moment: Moment, worth: number, messages: ChatMessage[], spokenIn: string[]): boolean {
+    const when = speaks[moment]
+    if (!when || worth < when.worth) return false
+    const last = messages.at(-1)!
+    const named = /\bkintsu\b/i.test(last.content)
+    // The AI sometimes takes a question to the other person as one for itself
+    if (moment === 'asked') return named || Boolean(messages.at(-2)?.is_ai_generated)
+    if (new Set(messages.filter(m => !m.is_ai_generated).map(m => m.sender_id)).size < 2) return false
+    if (when.once) return !spokenIn.includes(moment) && messagesSinceHost(messages) >= when.after
+    return messagesSinceHost(messages) >= when.after + spokenIn.length
 }
 
 const DECISION = {
     type: 'object',
-    properties: { moment: { type: 'string', enum: [...MOMENTS] }, line: { type: 'string' }, worth: { type: 'integer' }, why: { type: 'string', description: 'One short sentence, for the developer' } },
-    required: ['moment', 'line', 'worth', 'why'],
+    properties: {
+        read: { type: 'string' },
+        going: { type: 'integer' },
+        moment: { type: 'string', enum: [...MOMENTS] },
+        options: { type: 'array', items: { type: 'string' } },
+        line: { type: 'string' },
+        worth: { type: 'integer' },
+    },
+    required: ['read', 'going', 'moment', 'options', 'line', 'worth'],
 }
+interface Decision { read: string; going: number; moment: Moment; options: string[]; line: string; worth: number }
 
 export async function runHostWorkflow(conversationId: string, messageId: string): Promise<void> {
     try {
@@ -67,7 +85,7 @@ async function hostWorkflow(conversationId: string, messageId: string) {
             .select('id, content, sender_id, is_ai_generated')
             .eq('conversation_id', conversationId)
             .order('created_at', { ascending: false })
-            .limit(20)
+            .limit(30)
         return ((data as ChatMessage[]) || []).reverse()
     }
 
@@ -75,8 +93,7 @@ async function hostWorkflow(conversationId: string, messageId: string) {
     await new Promise(r => setTimeout(r, config.SETTLE_MS))
     const messages = await recentMessages()
     if (messages.at(-1)?.id !== messageId) return
-    const turn = isHostsTurn(messages, config.MIN_MESSAGES_BETWEEN)
-    if (turn === 'no') return
+    if (!worthALook(messages)) return
 
     const { data: participants } = await db.from('participants').select('user_id').eq('conversation_id', conversationId)
     const { data: profileRows } = await db.from('profiles').select(PROFILE_COLUMNS)
@@ -90,17 +107,30 @@ async function hostWorkflow(conversationId: string, messageId: string) {
         .join('\n')
 
     // ── 2. What is happening, and what would you say? ──
-    const decision = await askAIJson<{ moment: Moment; line: string; worth: number; why: string }>({
+    const lastLine = messages.filter(m => m.is_ai_generated).at(-1)?.content.trim()
+    const question = {
         systemPrompt: TRIO_CONFIG.SYSTEM_PROMPT,
-        prompt: await loadPrompt('host.md', { PROFILES: profiles.map(describeProfile).join('\n\n'), MESSAGES: transcript }),
+        prompt: await loadPrompt('host.md', {
+            PROFILES: profiles.map(describeProfile).join('\n\n'),
+            MESSAGES: transcript,
+            NOTE: lastLine?.endsWith('?') ? 'The last thing you said was a question. This time, don\'t ask one.' : '',
+        }),
         schema: DECISION,
         logPrefix: '[host]',
-    })
+    }
+    let decision = await askAIJson<Decision>(question)
 
     // ── 3. Is that enough to speak? ──
-    const worth = Math.min(5, Math.max(1, Number(decision.worth) || 1))
-    const needed = config.SPEAK_FROM[decision.moment]
-    const speak = needed !== undefined && worth >= needed && (turn === 'yes' || decision.moment === 'asked')
+    const { data: spoken } = await db.from('trio_thoughts').select('category').eq('conversation_id', conversationId).eq('was_selected', true)
+    const grade = () => Math.min(5, Math.max(1, Number(decision.worth) || 1))
+    const enough = () => maySpeak(config.SPEAKS, decision.moment, grade(), messages, (spoken || []).map(t => t.category))
+    let speak = enough()
+    if (speak && process.env.HOST_WRITER === 'better') {
+        // The usual model looks at every message. The expensive one is only asked when there is something to say.
+        decision = await askAIJson<Decision>({ ...question, model: BETTER_WRITER, logPrefix: '[host, better writer]' })
+        speak = enough()
+    }
+    const worth = grade()
     const thoughtId = crypto.randomUUID()
 
     // Kept for tuning: what it considered saying, and why it did or didn't.
@@ -113,7 +143,7 @@ async function hostWorkflow(conversationId: string, messageId: string) {
         content: decision.line || '(nothing)',
         motivation_score: worth,
         base_score: worth,
-        evaluation_reasoning: decision.why,
+        evaluation_reasoning: `Going ${decision.going} of 5. ${decision.read}\nAlso considered: ${(decision.options || []).join(' / ')}`,
         was_selected: false,
     }])
     if (logError) throw logError

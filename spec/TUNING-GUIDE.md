@@ -1,19 +1,14 @@
-# Tuning how Kintsu speaks in a chat
+# Tuning Kintsu
 
-After each message, if enough messages have passed or someone wrote "Kintsu", the AI is asked one question
-(`prompts/cognitive-workflow/host.md`): what is happening, what would you say, and how much would it add (1 to 5)?
-The code then decides. All dials are in `lib/cognitive-config.ts`.
+- **Who it is:** `lib/kintsu-character.ts`. Used everywhere it speaks: chats, introductions, the matchmaking chat, sign-up.
+- **What it does in a chat:** `prompts/cognitive-workflow/host.md`. It reads the room, grades the conversation as a whole, names the moment, writes three lines and picks one. The examples there shape its voice more than the rules do.
+- **When it may speak:** `SPEAKS` in `lib/cognitive-config.ts`. Each moment has the least a line must be worth, how many messages must pass first, and whether it can happen only once. A moment that isn't listed means silence (planning, serious, a warm goodbye).
+- **Who writes:** Haiku. With `HOST_WRITER=better`, Haiku still reads every message, and Sonnet writes when there is something to say.
+- **Temperament:** `COGNITIVE_MODE=CHATTY` or `QUIET`.
 
-| Dial | What it does |
-|---|---|
-| `MIN_MESSAGES_BETWEEN` | How long it waits after speaking |
-| `SPEAK_FROM` | How good a line must be in each kind of moment. A moment that isn't listed means silence |
-| `SETTLE_MS` | How long it waits for a second message before thinking |
+## Checking a change
 
-Set `COGNITIVE_MODE=CHATTY` or `QUIET` to try another temperament.
+1. `SIM_MOMENTS=1 npm run sim`: the 14 moments Bar commented on, in `sim/moments.ts`, each with what a good Kintsu would do. Quick and cheap. When he dislikes a line, add that moment.
+2. `npm run sim`: whole conversations.
 
-- Speaks too much: raise the numbers in `SPEAK_FROM`.
-- Too quiet: lower `stuck` and `small_talk`.
-- Says odd things: change `host.md`, mostly its examples.
-
-Run `npm run sim` before and after any change and read the conversations. In the app, every line it considered is in the `trio_thoughts` table, with the reason.
+Read the lines out loud. Would they smile, or want to answer? Is it easy to answer? Does it come from this conversation?

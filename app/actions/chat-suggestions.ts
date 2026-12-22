@@ -5,6 +5,7 @@ import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
 import { askAIJson } from '@/lib/ai'
 import { practicePartner, practicePause } from '@/lib/practice'
+import { CHARACTER } from '@/lib/kintsu-character'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 
@@ -35,14 +36,15 @@ Rules:
 
 // Stage 3 prompt: Synthesize the final message using verified venues
 const MEETUP_SYNTHESIZE_PROMPT = `
-You are Kintsu, a social AI connecting people.
-Both users have expressed interest in meeting. You have been given VERIFIED, real places from Google Maps.
+${CHARACTER}
+
+Both of them just told you, separately, that they would like to meet in person. You get to break the news. You have been given VERIFIED, real places from Google Maps.
 
 Rules:
-- Write a warm, natural message suggesting these specific venues
+- Write a short message, two sentences, that offers these specific venues
 - Reference the actual venue names provided to you
 - Do NOT invent or suggest any places that are not in the provided venue list
-- Keep the message concise and fun
+- Make it easy to say yes
 - IMPORTANT: If the users already mentioned a specific place in their conversation, acknowledge that in your message (e.g. "Great idea! Here's the info for that spot..."). Do NOT suggest a different place when users have already agreed on one.
 `
 

@@ -1,5 +1,7 @@
 /** The only place that talks to the AI (Claude). Everything else asks through askAI or askAIJson. */
 const MODEL = 'claude-haiku-5-5'
+/** Writes funnier, more natural lines, for twenty times the price. */
+export const BETTER_WRITER = 'claude-sonnet-5-6'
 /** Overridden only by tests, which answer with a stand-in AI. */
 const AI_URL = process.env.AI_URL || 'https://api.anthropic.com'
 /** Pauses before trying again when the AI is busy. */
@@ -12,6 +14,8 @@ export interface AskOptions {
     history?: { role: 'user' | 'model'; content: string }[]
     /** For replies someone is waiting on: answers right away. Leave it off for decisions, like who to match, so it thinks first. */
     fast?: boolean
+    /** Another model than the usual one */
+    model?: string
     logPrefix?: string
 }
 type Schema = Record<string, unknown>
@@ -36,12 +40,12 @@ function strict(node: unknown): unknown {
     return copy.type === 'object' ? { ...copy, additionalProperties: false } : copy
 }
 
-async function send({ systemPrompt, prompt, history, fast, logPrefix = '[ai]' }: AskOptions, schema?: Schema): Promise<string> {
+async function send({ systemPrompt, prompt, history, fast, model = MODEL, logPrefix = '[ai]' }: AskOptions, schema?: Schema): Promise<string> {
     const key = process.env.ANTHROPIC_API_KEY
     if (!key) throw new Error('ANTHROPIC_API_KEY is missing from .env.local')
 
     const body = JSON.stringify({
-        model: MODEL,
+        model,
         max_tokens: fast ? 1000 : 8000, // thinking counts towards this
         ...(systemPrompt ? { system: systemPrompt } : {}),
         messages: history

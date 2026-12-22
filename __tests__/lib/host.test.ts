@@ -1,3 +1,4 @@
+import { getCognitiveConfig } from '@/lib/cognitive-config'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryDb, aiReplies } from '../mocks/memory-db'
 
@@ -5,7 +6,7 @@ const state = vi.hoisted(() => ({ db: null as any }))
 vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
 
 import { cleanHostMessage } from '@/lib/host-voice'
-import { isHostsTurn, runHostWorkflow } from '@/lib/host-workflow'
+import { maySpeak, worthALook, runHostWorkflow } from '@/lib/host-workflow'
 import { COGNITIVE_CONFIG } from '@/lib/cognitive-config'
 import { askAI } from '@/lib/ai'
 import { describeProfile, interestsOf } from '@/lib/profile-context'
@@ -20,7 +21,7 @@ const profiles = () => [
     { id: 'maya', first_name: 'Maya', age: 28, gender: 'Female', identity_chips: ['Coffee Snob'], interests: null },
 ]
 const chat = [msg('1', 'host'), msg('2', 'alex'), msg('3', 'maya'), msg('4', 'alex'), msg('5', 'maya')]
-const says = (moment: string, worth: number, line = 'Maya, ask Alex about dumplings.') => ({ moment, worth, line, why: 'PRIVATE NOTE' })
+const says = (moment: string, worth: number, line = 'Maya, ask Alex about dumplings.') => ({ read: 'PRIVATE NOTE', going: 3, moment, options: ['PRIVATE A', 'PRIVATE B', line], line, worth })
 
 function setup(messages: any[], ...replies: any[]) {
     state.db = createMemoryDb({
@@ -71,7 +72,7 @@ describe('what the host is allowed to say', () => {
     })
 
     it('has no unfilled {{placeholders}} in the prompt that writes messages', async () => {
-        expect(await loadPrompt('host.md', { PROFILES: 'b', MESSAGES: 'c' })).not.toContain('{{')
+        expect(await loadPrompt('host.md', { PROFILES: 'b', MESSAGES: 'c', NOTE: '' })).not.toContain('{{')
         for (const file of fs.readdirSync('prompts/cognitive-workflow')) {
             const holes = fs.readFileSync(`prompts/cognitive-workflow/${file}`, 'utf8').match(/\{\{.*?\}\}/g) || []
             holes.forEach(h => expect(h).toMatch(/^\{\{[A-Z_]+\}\}$/))
@@ -80,39 +81,66 @@ describe('what the host is allowed to say', () => {
 })
 
 describe('when the host may speak', () => {
-    it('waits its turn, longer each time, and out of turn only looks if its name comes up', () => {
+    it('looks once both have spoken, or when its name comes up', () => {
         const [intro, ...talk] = chat
-        expect(isHostsTurn(chat, 4)).toBe('yes')
-        expect(isHostsTurn(chat.slice(0, 4), 4)).toBe('no')
-        expect(isHostsTurn([msg('1', 'alex'), msg('2', 'alex'), msg('3', 'alex'), msg('4', 'alex')], 4)).toBe('no')
-        expect(isHostsTurn([intro, ...talk, msg('6', 'host'), ...talk], 4)).toBe('no')
-        expect(isHostsTurn([intro, ...talk, msg('6', 'host'), ...talk, ...talk], 4)).toBe('yes')
-        expect(isHostsTurn([intro, msg('2', 'alex', 'Kintsu, help')], 4)).toBe('if asked')
-        expect(isHostsTurn([intro, msg('2', 'alex', 'a trio of tacos')], 4)).toBe('no')
+        expect(worthALook(chat)).toBe(true)
+        expect(worthALook([intro, talk[0]])).toBe(false)
+        expect(worthALook([intro, msg('2', 'alex', 'Kintsu, help')])).toBe(true)
+        expect(worthALook([intro, msg('2', 'alex', 'so kintsu had a feeling. what do you do?')])).toBe(false)
+        expect(worthALook([...chat, msg('9', 'host')])).toBe(false)
     })
 
-    it.each([['small_talk', false], ['stuck', false], ['asked', true]])('when only its name came up (%s), answers: %s', async (moment, speaks) => {
-        const { posted } = setup([chat[0], msg('2', 'alex', 'Kintsu has good intuition')], says(moment, 5))
-        await runHostWorkflow('c', '2')
-        expect(posted()).toHaveLength(speaks ? 1 : 0)
+    const { SPEAKS } = getCognitiveConfig()
+    const talk = (n: number) => [msg('0', 'host'), ...Array.from({ length: n }, (_, i) => msg(String(i + 1), i % 2 ? 'maya' : 'alex'))]
+    it.each([
+        ['asked', 1, 1, [], true], ['asked', 1, 1, ['asked', 'asked'], true], ['asked', 5, 6, [], false], // nobody was talking to it
+        ['stuck', 3, 2, [], false], ['stuck', 3, 3, [], true], ['stuck', 3, 3, ['small_talk'], false], ['stuck', 3, 4, ['small_talk'], true], ['stuck', 2, 9, [], false],
+        ['flowing', 4, 5, [], true], ['flowing', 2, 5, [], false], ['flowing', 4, 5, ['flowing'], false],
+        ['planned', 3, 2, ['asked', 'flowing'], true], ['planned', 5, 9, ['planned'], false],
+        ['leaving_cold', 2, 2, ['stuck'], true], ['leaving_cold', 5, 9, ['leaving_cold'], false],
+        ['small_talk', 5, 1, [], false], // only one of them has said anything
+        ['planning', 5, 9, [], false], ['serious', 5, 9, [], false], ['leaving', 5, 9, [], false],
+    ] as const)('%s, worth %i, after %i messages, having spoken in %j: %s', (moment, worth, n, spoken, expected) => {
+        expect(maySpeak(SPEAKS, moment, worth, talk(n), [...spoken])).toBe(expected)
     })
 
     it('makes no AI calls when it is not its turn', async () => {
-        const { ai, posted } = setup(chat.slice(0, 3))
-        await runHostWorkflow('c', '3')
+        const { ai, posted } = setup(chat.slice(0, 2))
+        await runHostWorkflow('c', '2')
         expect(ai.prompts).toHaveLength(0)
         expect(posted()).toEqual([])
     })
 
-    it.each([
-        ['small_talk', 3, true], ['small_talk', 2, false], ['stuck', 2, true], ['asked', 1, true],
-        ['flowing', 4, false], ['flowing', 5, true], ['serious', 5, false], ['planning', 5, false], ['closing', 5, false],
-    ])('in a %s moment with a line worth %i, speaks: %s', async (moment, worth, speaks) => {
-        const { ai, posted } = setup(chat, says(moment, worth))
+    it('says a good line, keeps its notes private, and remembers having spoken', async () => {
+        const { ai, posted } = setup(chat, says('small_talk', 4))
         await runHostWorkflow('c', '5')
-        expect(posted()).toEqual(speaks ? ['Maya, ask Alex about dumplings.'] : [])
+        expect(posted()).toEqual(['Maya, ask Alex about dumplings.'])
         expect(ai.prompts).toHaveLength(1)
-        expect(state.db.tables.trio_thoughts).toMatchObject([{ category: moment, was_selected: speaks }])
+        expect(state.db.tables.trio_thoughts).toMatchObject([{ category: 'small_talk', was_selected: true }])
+    })
+
+    it('asks the better writer only when it is about to speak', async () => {
+        process.env.HOST_WRITER = 'better'
+        const quiet = setup(chat, says('planning', 5))
+        await runHostWorkflow('c', '5')
+        expect(quiet.ai.prompts).toHaveLength(1)
+        const { ai, posted } = setup(chat, says('small_talk', 4, 'Meh.'), says('small_talk', 4, 'Better.'))
+        await runHostWorkflow('c', '5')
+        delete process.env.HOST_WRITER
+        expect(ai.prompts.map(p => JSON.parse(p).model)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-6'])
+        expect(posted()).toEqual(['Better.'])
+    })
+
+    it('stays quiet when they are planning', async () => {
+        const { posted } = setup(chat, says('planning', 5))
+        await runHostWorkflow('c', '5')
+        expect(posted()).toEqual([])
+    })
+
+    it('does not ask two questions in a row', async () => {
+        const { ai } = setup([msg('1', 'host', 'What do you cook?'), ...chat.slice(1)], says('stuck', 1))
+        await runHostWorkflow('c', '5')
+        expect(ai.prompts[0]).toContain('This time, don')
     })
 
     it('knows who it is talking to', async () => {

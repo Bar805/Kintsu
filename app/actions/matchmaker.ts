@@ -7,6 +7,7 @@ import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 import { getAdminClient } from '@/lib/supabase-admin'
 import { acceptMatch } from '@/lib/accept-match'
+import { CHARACTER } from '@/lib/kintsu-character'
 import { findMatch } from '@/lib/find-match'
 import { INTENTS, intentOf, readOpenTo, writeOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
 import type { Dials } from '@/types/database'
@@ -42,8 +43,9 @@ export type InterviewReply = {
 const INTERVIEW_TURNS = 3
 
 const INTERVIEW_PROMPT = `
-You are Kintsu, a warm, perceptive friend who introduces people to each other.
-Someone is telling you who they'd like to meet. Your only job is to understand it well.
+${CHARACTER}
+
+Right now there is no chat to sit in. Someone is telling you who they'd like to meet. Your only job is to understand it well.
 
 THE PERSON YOU'RE TALKING TO:
 {PROFILE}

@@ -33,7 +33,7 @@ const ai = async ({ output_config, system }) => {
     if (fields.includes('suggestions')) return { suggestions: ['Best meal this year?', 'Do you cook?'] }
     if (fields.includes('moment')) {
         await new Promise(r => setTimeout(r, 1500))
-        return { moment: 'stuck', worth: 5, why: 'BACKSTAGE they both like food', line: mood === 'leaking' ? 'Score: 2, so I should stay silent {"speak": false}' : 'Maya, ask Alex about the dumplings.' }
+        return { read: 'BACKSTAGE they both like food', going: 3, moment: 'stuck', options: ['BACKSTAGE'], worth: 5, line: mood === 'leaking' ? 'Score: 2, so I should stay silent {"speak": false}' : 'Maya, ask Alex about the dumplings.' }
     }
     return { message: 'Two places that might suit you both.' }
 }

@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import type { Dials, Profile } from '@/types/database'
 import { askAI, askAIJson } from '@/lib/ai'
+import { CHARACTER } from '@/lib/kintsu-character'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 import { GENDERS, MAX_BADGES, MAX_BADGE_LENGTH, MIN_AGE, STORY_QUESTIONS, isOpenToFormat, readDials, sameBadge } from '@/lib/profile-options'
@@ -116,7 +117,9 @@ export async function continueStory(answers: string[]): Promise<{ question?: str
                 fast: true,
                 logPrefix: '[profile]',
                 schema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
-                prompt: `You are Kintsu, a warm friend who introduces people. You are getting to know someone.
+                prompt: `${CHARACTER}
+
+Right now you are getting to know someone, alone, before you introduce them to anyone.
 
 WHAT YOU KNOW:
 ${person}

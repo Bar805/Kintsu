@@ -26,7 +26,7 @@ ${c.lines.map(l => {
             const held = c.thoughts.filter(t => t.after === l.id)
             const said = held.some(t => t.said)
             return `<div class="line ${l.host ? 'host' : l.who === first ? '' : 'b'}" dir="auto"><span class="who">${esc(l.who)}</span>${esc(l.text)}</div>` +
-                (held.length ? `<details><summary>${said ? 'Why Kintsu spoke here' : 'Kintsu thought about speaking, and didn’t'}</summary><ul>${held.map(t => `<li><b>${esc(t.moment.replace('_', ' '))}, worth ${t.score} of 5.</b> ${esc(t.idea)}<br>${esc(t.why || '')}</li>`).join('')}</ul></details>` : '')
+                (held.length ? `<details><summary>${said ? 'Why Kintsu spoke here' : 'Kintsu thought about speaking, and didn’t'}</summary><ul>${held.map(t => `<li><b>${esc(t.moment.replace('_', ' '))}, worth ${t.score} of 5.</b> ${esc(t.idea)}<br>${esc(t.why || '').replace(/\n/g, '<br>')}</li>`).join('')}</ul></details>` : '')
         }).join('\n')}`
     }).join('\n')}</html>`
 }

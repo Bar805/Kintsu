@@ -1,6 +1,7 @@
 import { getAdminClient } from './supabase-admin'
 import { askAIJson } from './ai'
 import { cleanHostMessage } from './host-voice'
+import { CHARACTER } from './kintsu-character'
 import { MIN_AGE, couldMeet, intentOf } from './profile-options'
 import { practiceAccept, practiceIds } from './practice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-context'
@@ -8,7 +9,7 @@ import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-c
 const POOL_SIZE = 30
 
 const MATCH_PROMPT = `
-You are Kintsu, a thoughtful friend who introduces people to each other.
+${CHARACTER}
 
 THE PERSON ASKING:
 {REQUESTER}
@@ -30,7 +31,9 @@ candidate: the number of your choice, or 0.
 matchReason: one or two sentences to the person you chose, saying why they'd enjoy meeting the asker. Speak to them as "you".
 For example: "You both cook to unwind, and you'd both rather talk until two than go out until two."
 Specific and true, based only on the two profiles. Never reveal anything the asker told you in private. Calm, not salesy.
-introMessage: what you post once both say yes. Speak to both by name. Two sentences at most. Never say "we".
+introMessage: the first thing in their chat, once both say yes. Speak to both by name. Two short sentences at most.
+Understated, like a friend who has a feeling about this and won't oversell it. No list of what they have in common, no question, no instructions.
+Every pair gets a different one, so don't reuse these: "I had a feeling you two would get on." "I'll be over here, trying not to stare." "The hard part is the first message, and I just did it for you." 
 `
 
 /** Picks the best person for a request. Runs in the background after the interview. */
