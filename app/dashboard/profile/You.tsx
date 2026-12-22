@@ -117,7 +117,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
             }>
                 <h1 className="mt-4 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">What are you open to?</h1>
                 <p className="mt-2 mb-6 text-lg leading-snug">You’ll only be introduced for the things you say yes to.</p>
-                <OpenToPicker value={open} asking={askingWho} onChange={(v, asking) => { setOpen(v); setAskingWho(asking) }} />
+                <OpenToPicker value={open} gender={gender} asking={askingWho} onChange={(v, asking) => { setOpen(v); setAskingWho(asking) }} />
             </Screen>
         ),
         dials: (

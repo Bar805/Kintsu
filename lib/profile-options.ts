@@ -115,7 +115,8 @@ export function couldMeet(intent: Intent | null, asker: Person, other: Person): 
 // ─── The rest of sign-up ─────────────────────────────────────────────────────
 
 export const MIN_AGE = 18
-export const GENDERS = [['Female', 'Woman'], ['Male', 'Man'], ['Non-binary', 'Non-binary'], ['Prefer not to say', "I'd rather not say"]] as const
+export const UNSAID = 'Prefer not to say'
+export const GENDERS = [['Female', 'Woman'], ['Male', 'Man'], ['Non-binary', 'Non-binary'], [UNSAID, "I'd rather not say"]] as const
 
 export const STORY_QUESTIONS = [
     'What could you talk about for an hour without noticing the time?',

@@ -8,7 +8,7 @@ import { createClient } from '@/utils/supabase/client'
 import { cancelRequest, chatWithMatchmaker, getActiveMatchRequest, setDatePreference, type MatchRequest } from '@/app/actions/matchmaker'
 import { INTENTS, intentOf, readOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
 import { HostMark, IntentArt, Searching } from './art'
-import { PreferenceButtons } from './OpenToPicker'
+import { PreferenceButtons, UnsaidNote } from './OpenToPicker'
 import { BackButton, Bubble, Button, Composer, HostLine, HostThinking, Deadline, Screen, TextButton } from './ui'
 
 const ABOUT: Record<Intent, string> = {
@@ -18,8 +18,8 @@ const ABOUT: Record<Intent, string> = {
 }
 
 /** The heart of the home screen: ask to meet someone, and see how it's going. */
-export default function AskKintsu({ initial, lookingFor, compact }: {
-    initial: MatchRequest | null; lookingFor?: string | null
+export default function AskKintsu({ initial, lookingFor, gender, compact }: {
+    initial: MatchRequest | null; lookingFor?: string | null; gender?: string | null
     /** Smaller, once there are conversations to show below */
     compact?: boolean
 }) {
@@ -125,6 +125,7 @@ export default function AskKintsu({ initial, lookingFor, compact }: {
                         intent={chat.intent ?? kind}
                         resume={chat.intent ? null : request}
                         needsPreference={(chat.intent ?? kind) === 'date' && !readOpenTo(lookingFor).date}
+                        gender={gender}
                         onClose={() => { setChat(null); refresh() }}
                     />
                 )}
@@ -146,7 +147,7 @@ function Status({ art, title, text, children }: { art: React.ReactNode; title: s
     )
 }
 
-function Interview({ intent, resume, needsPreference, onClose }: { intent: Intent | null; resume: MatchRequest | null; needsPreference: boolean; onClose: () => void }) {
+function Interview({ intent, resume, needsPreference, gender, onClose }: { intent: Intent | null; resume: MatchRequest | null; needsPreference: boolean; gender?: string | null; onClose: () => void }) {
     const [lines, setLines] = useState<{ role: 'user' | 'model'; content: string }[]>(() => {
         const opening = intent ? INTENTS[intent].opening : ''
         return (resume?.conversation_history || []).map((m, i) => (i === 0 && opening ? { ...m, content: m.content.slice(opening.length).trim() } : m))
@@ -223,7 +224,10 @@ function Interview({ intent, resume, needsPreference, onClose }: { intent: Inten
                         <>
                             <HostLine>Lovely. Who are you interested in? Pick as many as you like.</HostLine>
                             <PreferenceButtons value={who} onPick={setWho} />
-                            <p className="pb-6 leading-snug">This also means others can ask to take you out. You can change it any time under You.</p>
+                            <div className="flex flex-col gap-3 pb-6 leading-snug">
+                                <p>This also means others can ask to take you out. You can change it any time under You.</p>
+                                <UnsaidNote gender={gender} />
+                            </div>
                         </>
                     ) : (
                         <>

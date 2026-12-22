@@ -1,6 +1,6 @@
 'use client'
 
-import { DATE_KINDS, datesWith, toggleDate, type DatePreference, type Intent, type OpenTo } from '@/lib/profile-options'
+import { DATE_KINDS, datesWith, toggleDate, UNSAID, type DatePreference, type Intent, type OpenTo } from '@/lib/profile-options'
 import { IntentArt } from './art'
 
 const ROWS: { intent: Intent; title: string; text: string }[] = [
@@ -24,8 +24,13 @@ export function PreferenceButtons({ value, onPick }: { value: DatePreference | n
     )
 }
 
-export default function OpenToPicker({ value, asking, onChange }: {
+/** For someone who'd rather not say their gender: what that means for dates, before it surprises them. */
+export const UnsaidNote = ({ gender }: { gender?: string | null }) => gender === UNSAID
+    ? <p className="leading-snug">You’d rather not say your gender, so for dates you’ll only be introduced to people who are open to everyone.</p> : null
+
+export default function OpenToPicker({ value, gender, asking, onChange }: {
     value: OpenTo
+    gender?: string | null
     /** Dates was switched on, but not who with */
     asking: boolean
     onChange: (v: OpenTo, asking: boolean) => void
@@ -54,6 +59,7 @@ export default function OpenToPicker({ value, asking, onChange }: {
                             <div className="pt-3 pb-2">
                                 <p className="mb-2 font-medium">With any of these</p>
                                 <PreferenceButtons value={value.date} onPick={p => onChange({ ...value, date: p }, !p)} />
+                                <div className="mt-2.5"><UnsaidNote gender={gender} /></div>
                             </div>
                         )}
                     </div>

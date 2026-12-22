@@ -109,6 +109,7 @@ try {
         await page.click('role=switch[name=/Friends/]')
         await page.click('role=switch[name=/Dates/]')
         assert(await next.isDisabled(), 'dates needs an answer to "with whom"')
+        assert.equal(await page.getByText('open to everyone').count(), 0) // only for people who'd rather not say
         for (const who of ['Women', 'Men', 'Non-binary']) await page.click(`role=button[name="${who}"]`) // all three means everyone
         await shot(page, '03-open')
         await next.click()

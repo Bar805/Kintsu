@@ -43,7 +43,7 @@ export default async function DashboardPage({ searchParams }: Props) {
             <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto px-6 pb-8">
                 <div className="pt-[max(18px,env(safe-area-inset-top))] pb-6"><Logo /></div>
                 <Introduction initial={introduction} myDials={profile?.sliders} />
-                <AskKintsu initial={request} lookingFor={profile?.looking_for} compact={conversations.length > 0 || Boolean(introduction)} />
+                <AskKintsu initial={request} lookingFor={profile?.looking_for} gender={profile?.gender} compact={conversations.length > 0 || Boolean(introduction)} />
                 <ConversationList
                     activeConversations={conversations.filter(c => c.is_active)}
                     archivedConversations={conversations.filter(c => !c.is_active)}

@@ -4,7 +4,7 @@ Bar's list of what must not disappear. Build on these. Before removing or changi
 
 ## Being introduced
 - Ask for a date, a friend or a work contact, then a short interview (`AskKintsu`, `chatWithMatchmaker`)
-- **Who can meet whom** (`couldMeet` in `lib/profile-options.ts`, checked by code, never by the AI). For a date, pick any of women, men and non-binary. Both people must have picked each other. All three means everyone, and only then is someone who would rather not say their gender included. Friends and work ignore gender
+- **Who can meet whom** (`couldMeet` in `lib/profile-options.ts`, checked by code, never by the AI). For a date, pick any of women, men and non-binary. Both people must have picked each other. All three means everyone, and only then is someone who would rather not say their gender included; they are told so where they turn dates on. Friends and work ignore gender
 - Kintsu picks one person or says nobody fits (`lib/find-match.ts`). Never someone you already talk to, or who already passed
 - The other person has 24 hours to answer. If they pass, the asker isn't told and the search goes on
 - A search that gets stuck ends after five minutes and can be tried again. A request can be withdrawn
