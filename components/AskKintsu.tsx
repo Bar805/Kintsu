@@ -82,7 +82,7 @@ export default function AskKintsu({ initial, lookingFor, gender, compact }: {
                             <button key={intent} type="button" onClick={async () => { if (request) await cancel(); setChat({ intent }) }}
                                 className={`flex text-left transition-transform duration-200 active:scale-[.98] ${compact ? 'flex-col justify-start gap-2' : 'items-stretch overflow-hidden rounded-lg bg-white'}`}>
                                 <IntentArt intent={intent} className={compact ? 'w-full rounded-lg' : 'size-[116px] shrink-0'} />
-                                <span className={compact ? 'leading-tight font-semibold' : 'self-center px-5'}>
+                                <span className={compact ? 'w-full text-center leading-tight font-semibold' : 'self-center px-5'}>
                                     <span className={compact ? '' : 'block text-2xl leading-tight font-medium'}>{INTENTS[intent].label}</span>
                                     {!compact && <span className="mt-0.5 block leading-snug">{ABOUT[intent]}</span>}
                                 </span>
