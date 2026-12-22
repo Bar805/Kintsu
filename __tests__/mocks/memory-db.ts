@@ -44,17 +44,22 @@ export function createMemoryDb(tables: Record<string, Row[]>) {
     return { from, tables, auth: { getUser: async () => ({ data: { user: { id: 'alex' } }, error: null }) } }
 }
 
-/** Answers Gemini calls in order. Each entry is the JSON the model would return, or a status code. */
-export function geminiReplies(...replies: any[]) {
+/** Answers AI calls in order. Each entry is the data the AI would return, or an error status. */
+export function aiReplies(...replies: any[]) {
     const prompts: string[] = []
-    const fetchMock = async (url: string, init: any) => {
-        if (String(url).includes('embedContent')) return { ok: true, json: async () => ({ embedding: { values: [1, 0] } }) }
+    const fetchMock = async (_url: string, init: any) => {
         prompts.push(init.body)
         const next = replies.shift()
         if (next === undefined) throw new Error('unexpected AI call')
         if (typeof next === 'number') return { ok: false, status: next, text: async () => 'busy' }
-        const parts = next.parts ?? [{ text: typeof next === 'string' ? next : JSON.stringify(next) }]
-        return { ok: true, status: 200, text: async () => JSON.stringify({ candidates: [{ content: { parts } }] }) }
+        return aiAnswer(next)
     }
     return { fetchMock, prompts }
 }
+export const aiAnswer = (next: any) => ({
+    ok: true, status: 200,
+    text: async () => JSON.stringify({
+        stop_reason: 'end_turn',
+        content: Array.isArray(next.content) ? next.content : [{ type: 'text', text: typeof next === 'string' ? next : JSON.stringify(Array.isArray(next) ? { items: next } : next) }],
+    }),
+})

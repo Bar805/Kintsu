@@ -21,23 +21,21 @@ const db = {
 
 // The stand-in AI. `mood` lets a step make it misbehave.
 let mood = 'normal'
-const ai = async ({ generationConfig, system_instruction }) => {
+const ai = async ({ output_config, system }) => {
     if (mood === 'down') return 503
-    if (generationConfig.responseMimeType === 'text/plain') return { plain: 'Noa can talk about bread for an hour and has done it at a wedding.' }
-    const wants = generationConfig.responseSchema || {}
-    const fields = Object.keys(wants.properties || wants.items?.properties || {})
-    if (fields.includes('enough')) return { reply: system_instruction.parts[0].text.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
+    if (!output_config.format) return { plain: 'Noa can talk about bread for an hour and has done it at a wedding.' }
+    const wants = output_config.format.schema.properties
+    const fields = Object.keys(wants)
+    if (fields.includes('enough')) return { reply: system.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
     if (fields.includes('question')) return { question: 'Bread is a good answer. Who gets the first slice?' }
     if (fields.includes('candidate')) return { candidate: 1, matchReason: 'You both cook to unwind, and you both take it a little too seriously.', introMessage: 'Alex, Maya, you both take food seriously.' }
     if (fields.includes('text')) return { text: 'depends, who is cooking' }
     if (fields.includes('suggestions')) return { suggestions: ['Best meal this year?', 'Do you cook?'] }
-    if (fields.includes('score')) return [{ idea: 1, reasoning: 'good', score: 5 }]
-    if (fields.includes('message')) {
+    if (fields.includes('moment')) {
         await new Promise(r => setTimeout(r, 1500))
-        return { message: mood === 'leaking' ? 'Score: 2, so I should stay silent {"speak": false}' : 'Maya, ask Alex about the dumplings.' }
+        return { moment: 'stuck', worth: 5, why: 'BACKSTAGE they both like food', line: mood === 'leaking' ? 'Score: 2, so I should stay silent {"speak": false}' : 'Maya, ask Alex about the dumplings.' }
     }
-    if (wants.type === 'ARRAY') return [{ category: 'shared_interest', content: 'BACKSTAGE they both like food' }]
-    return { category: 'connection', content: 'BACKSTAGE hype them' }
+    return { message: 'Two places that might suit you both.' }
 }
 
 const results = []
@@ -56,7 +54,7 @@ const app = spawn('npx', ['next', 'dev', '-p', '3100'], {
     detached: true, stdio: process.env.E2E_LOGS ? 'inherit' : 'ignore',
     env: {
         ...process.env, NEXT_PUBLIC_SUPABASE_URL: `http://127.0.0.1:${BACKEND}`, NEXT_PUBLIC_SUPABASE_ANON_KEY: 'anon',
-        SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_API_KEY: 'fake', GEMINI_URL: `http://127.0.0.1:${BACKEND}/gemini`, NEXT_PUBLIC_TRIO_USER_ID: HOST, COGNITIVE_MODE: '', PRACTICE_WAIT_MS: '1200',
+        SUPABASE_SERVICE_ROLE_KEY: 'service', GOOGLE_API_KEY: '', AI_RETRY_MS: '200', ANTHROPIC_API_KEY: 'fake', AI_URL: `http://127.0.0.1:${BACKEND}/ai`, NEXT_PUBLIC_TRIO_USER_ID: HOST, COGNITIVE_MODE: '', PRACTICE_WAIT_MS: '1200',
     },
 })
 let browser

@@ -1,14 +1,19 @@
-# Tuning the host
+# Tuning how Kintsu speaks in a chat
 
-All dials are in `lib/cognitive-config.ts`. Set `COGNITIVE_MODE` in `.env.local` to `CHATTY`, `SELECTIVE`, `FAST` or `QUALITY` to try a preset.
+After each message, if enough messages have passed or someone wrote "Kintsu", the AI is asked one question
+(`prompts/cognitive-workflow/host.md`): what is happening, what would you say, and how much would it add (1 to 5)?
+The code then decides. All dials are in `lib/cognitive-config.ts`.
 
-| It feels like | Change |
+| Dial | What it does |
 |---|---|
-| The host talks too much | Raise `SELECTION_THRESHOLD` (4 to 4.5) or `MIN_MESSAGES_BETWEEN` |
-| The host never talks | Lower `SELECTION_THRESHOLD` to 3.5 |
-| It interrupts fast exchanges | Raise `SETTLE_MS` |
-| It brings up old topics | Lower `INTEREST_DECAY` |
-| The tone is off | Edit `lib/trio-config.ts` and `prompts/cognitive-workflow/articulation.md` |
-| It picks the wrong moments | Edit `prompts/cognitive-workflow/thought-evaluation.md` |
+| `MIN_MESSAGES_BETWEEN` | How long it waits after speaking |
+| `SPEAK_FROM` | How good a line must be in each kind of moment. A moment that isn't listed means silence |
+| `SETTLE_MS` | How long it waits for a second message before thinking |
 
-Every idea the host had, said or not, is saved in the `trio_thoughts` table with its score and the reason. Read those before changing a number.
+Set `COGNITIVE_MODE=CHATTY` or `QUIET` to try another temperament.
+
+- Speaks too much: raise the numbers in `SPEAK_FROM`.
+- Too quiet: lower `stuck` and `small_talk`.
+- Says odd things: change `host.md`, mostly its examples.
+
+Run `npm run sim` before and after any change and read the conversations. In the app, every line it considered is in the `trio_thoughts` table, with the reason.

@@ -1,5 +1,5 @@
 import { getAdminClient } from './supabase-admin'
-import { callGeminiJson } from './gemini'
+import { askAIJson } from './ai'
 import { cleanHostMessage } from './host-voice'
 import { MIN_AGE, couldMeet, intentOf } from './profile-options'
 import { practiceAccept, practiceIds } from './practice'
@@ -82,12 +82,12 @@ export async function findMatch(requestId: string, onlyPerson?: string): Promise
                 .map((m: { role: string; content: string }) => `${m.role === 'user' ? 'Them' : 'You'}: ${m.content}`).join('\n'),
             CANDIDATES: pool.map((p, i) => `#${i + 1} ${describeProfile(p)}`).join('\n\n'),
         }
-        const choose = () => callGeminiJson<{ candidate: number; matchReason: string; introMessage: string }>({
+        const choose = () => askAIJson<{ candidate: number; matchReason: string; introMessage: string }>({
             prompt: MATCH_PROMPT.replace(/\{(REQUESTER|CONVERSATION|CANDIDATES|KIND)\}/g, (_, key) => fill[key]),
             logPrefix: '[matchmaker]',
-            responseSchema: {
-                type: 'OBJECT',
-                properties: { candidate: { type: 'INTEGER' }, matchReason: { type: 'STRING' }, introMessage: { type: 'STRING' } },
+            schema: {
+                type: 'object',
+                properties: { candidate: { type: 'integer' }, matchReason: { type: 'string' }, introMessage: { type: 'string' } },
                 required: ['candidate', 'matchReason', 'introMessage'],
             },
         })

@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/utils/supabase/server'
 import type { Dials, Profile } from '@/types/database'
-import { callGemini, callGeminiJson } from '@/lib/gemini'
+import { askAI, askAIJson } from '@/lib/ai'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 import { GENDERS, MAX_BADGES, MAX_BADGE_LENGTH, MIN_AGE, STORY_QUESTIONS, isOpenToFormat, readDials, sameBadge } from '@/lib/profile-options'
@@ -112,10 +112,10 @@ export async function continueStory(answers: string[]): Promise<{ question?: str
 
     if (said.length < STORY_QUESTIONS.length) {
         try {
-            const { question } = await callGeminiJson<{ question: string }>({
+            const { question } = await askAIJson<{ question: string }>({
                 fast: true,
                 logPrefix: '[profile]',
-                responseSchema: { type: 'OBJECT', properties: { question: { type: 'STRING' } }, required: ['question'] },
+                schema: { type: 'object', properties: { question: { type: 'string' } }, required: ['question'] },
                 prompt: `You are Kintsu, a warm friend who introduces people. You are getting to know someone.
 
 WHAT YOU KNOW:
@@ -134,9 +134,8 @@ something about how they like spending time with people. Two short sentences in 
     }
 
     try {
-        const text = await callGemini({
+        const text = await askAI({
             logPrefix: '[profile]',
-            responseMimeType: 'text/plain',
             prompt: `Write how a good friend would introduce this person to someone new.
 
 ${person}

@@ -2,7 +2,7 @@
 
 Welcome to **Kintsu**! This document serves as an onboarding guide to help you get up to speed with the project's architecture, codebase, and core algorithms. 
 
-Kintsu is a platform designed to foster authentic connections. Unlike traditional matching apps, Kintsu is powered by a central AI agent via the Google Gemini API. This single AI operates under two distinct roles:
+Kintsu is a platform designed to foster authentic connections. Unlike traditional matching apps, Kintsu is powered by a central AI agent via the Claude API. This single AI operates under two distinct roles:
 1. **The Matchmaker**: Interviews users to understand their vibe and intelligently matches them with compatible candidates based on rich profile data.
 2. **The Social Catalyst**: A "mutual friend" presence that quietly observes active chat rooms and interjects seamlessly when it detects a "Spark Point" or a lull in the conversation.
 
@@ -16,7 +16,7 @@ Kintsu is a platform designed to foster authentic connections. Unlike traditiona
 - **Framework**: [Next.js](https://nextjs.org/) (App Router, Server Actions)
 - **Frontend library**: React, [TailwindCSS](https://tailwindcss.com/) (Styling), Framer Motion (Animations), Lucide React (Icons)
 - **Backend/Database**: [Supabase](https://supabase.com/) (PostgreSQL, Row Level Security, Real-Time Subscriptions)
-- **AI Integration**: [Google Gemini API](https://ai.google.dev/) (via `@google/generative-ai` SDK)
+- **AI Integration**: [Claude API](https://platform.claude.com/) (Haiku)
 - **Testing**: [Vitest](https://vitest.dev/) and React Testing Library
 
 ---
@@ -41,14 +41,14 @@ cp .env.example .env.local
 
 You will need to fill in these values:
 1. **Supabase Keys**: Since you have been invited to the team's Supabase project, you can pull the `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and the `NEXT_PUBLIC_TRIO_USER_ID` straight from the Supabase dashboard. 
-2. **Gemini API Key**: For AI generation, please go to [Google AI Studio](https://aistudio.google.com/) and generate your own free Gemini API Key to use locally. 
+2. **Claude API key**: create one in the [Claude Console](https://platform.claude.com/).
 
 Your `.env.local` should look like this:
 ```env
 NEXT_PUBLIC_SUPABASE_URL=<from-supabase>
 NEXT_PUBLIC_SUPABASE_ANON_KEY=<from-supabase>
 SUPABASE_SERVICE_ROLE_KEY=<from-supabase> # Required for background server actions bypassing RLS
-GOOGLE_API_KEY=<your-personal-gemini-key>
+ANTHROPIC_API_KEY=<your-claude-key>
 NEXT_PUBLIC_TRIO_USER_ID=<uuid-of-the-ai-user-in-db>
 ```
 *Note: The `trio_user_id` represents the system AI user that posts messages into conversations.*
@@ -70,9 +70,9 @@ The codebase uses Next.js **Server Actions** (`/app/actions/...`) to handle busi
 File: `app/actions/matchmaker.ts`
 
 The matchmaking system is designed as an interactive, multi-step flow:
-1. **Chatting Phase**: When a user requests a match, an entry is created in the `match_requests` table. The Gemini AI (prompted as **Kintsu**) strikes up a 3-turn conversation to understand the user's specific vibe and desires.
+1. **Chatting Phase**: When a user requests a match, an entry is created in the `match_requests` table. The AI (prompted as **Kintsu**) strikes up a 3-turn conversation to understand the user's specific vibe and desires.
 2. **Searching Phase**: Upon concluding the interview, the request status is flipped to `searching`. The app queries the `profiles` table (respecting exclusions and existing partners).
-3. **AI Matching Decision**: Gemini receives the user's interview history alongside a list of candidates' `profiles` (which contain `identity_chips`, `sliders`, and `ai_summary`). The AI selects the most compatible UUID and provides a concise 3-bullet `matchReason`.
+3. **AI Matching Decision**: The AI receives the user's interview history alongside a list of candidates' `profiles` (which contain `identity_chips`, `sliders`, and `ai_summary`). The AI selects the most compatible UUID and provides a concise 3-bullet `matchReason`.
 4. **Approval & Introduction**: Once the user approves the match, a new record in `conversations` is spawned. Kintsu drops into the chat to introduce both parameters based on their shared context.
 
 ### The Social Catalyst Flow

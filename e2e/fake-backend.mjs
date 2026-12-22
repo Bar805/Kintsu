@@ -1,4 +1,4 @@
-// A stand-in for Supabase and Gemini, so the whole app can be tested without real accounts, keys or data.
+// A stand-in for Supabase and the AI, so the whole app can be tested without real accounts, keys or data.
 import http from 'node:http'
 
 export const uid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
@@ -20,10 +20,9 @@ export function startFakeBackend(port, tables, ai) {
         }
         if (req.method === 'OPTIONS') return send(200, {})
 
-        if (url.pathname.startsWith('/gemini')) {
-            if (url.pathname.endsWith(':embedContent')) return send(200, { embedding: { values: Array(768).fill(0.1) } })
+        if (url.pathname.startsWith('/ai/')) {
             const answer = await ai(JSON.parse(body))
-            return typeof answer === 'number' ? send(answer, {}) : send(200, { candidates: [{ content: { parts: [{ text: answer.plain ?? JSON.stringify(answer) }] } }] })
+            return typeof answer === 'number' ? send(answer, {}) : send(200, { stop_reason: 'end_turn', content: [{ type: 'text', text: answer.plain ?? JSON.stringify(answer) }] })
         }
         if (url.pathname === '/auth/v1/token') {
             const id = tables.logins[JSON.parse(body).email]

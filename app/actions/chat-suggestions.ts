@@ -3,7 +3,7 @@
 import { createClient } from '@/utils/supabase/server'
 import { createClient as createSupabaseClient } from '@supabase/supabase-js'
 import { after } from 'next/server'
-import { callGeminiJson } from '@/lib/gemini'
+import { askAIJson } from '@/lib/ai'
 import { practicePartner, practicePause } from '@/lib/practice'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
@@ -147,26 +147,26 @@ export async function generateMeetupSuggestion(
     try {
         // ── STAGE 1: Extract search queries from conversation ───────────
         const searchSchema = {
-            type: "OBJECT",
+            type: "object",
             properties: {
                 queries: {
-                    type: "ARRAY",
+                    type: "array",
                     description: "Exactly 2 specific Google Maps search queries",
-                    items: { type: "STRING" }
+                    items: { type: "string" }
                 },
                 locationContext: {
-                    type: "STRING",
+                    type: "string",
                     description: "City/area mentioned in conversation, or empty string"
                 }
             },
             required: ["queries", "locationContext"]
         }
 
-        const searchResult = await callGeminiJson<{ queries: string[]; locationContext: string }>(
+        const searchResult = await askAIJson<{ queries: string[]; locationContext: string }>(
             {
                 systemPrompt: MEETUP_SEARCH_PROMPT,
                 prompt: `Profiles:\n${profileInfo}\n\nRecent chat:\n${chatLog}`,
-                responseSchema: searchSchema,
+                schema: searchSchema,
                 logPrefix: '[meetup]',
             }
         )
@@ -204,18 +204,18 @@ export async function generateMeetupSuggestion(
         ).join('\n')
 
         const synthesizeSchema = {
-            type: "OBJECT",
+            type: "object",
             properties: {
-                message: { type: "STRING", description: "A warm, fun message suggesting these exact venues" }
+                message: { type: "string", description: "A warm, fun message suggesting these exact venues" }
             },
             required: ["message"]
         }
 
-        const synthResult = await callGeminiJson<{ message: string }>(
+        const synthResult = await askAIJson<{ message: string }>(
             {
                 systemPrompt: MEETUP_SYNTHESIZE_PROMPT,
                 prompt: `Profiles:\n${profileInfo}\n\nRecent chat:\n${chatLog}\n\nVERIFIED VENUES:\n${venueListForAI}`,
-                responseSchema: synthesizeSchema,
+                schema: synthesizeSchema,
                 logPrefix: '[meetup]',
             }
         )

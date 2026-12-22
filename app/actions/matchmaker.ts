@@ -2,7 +2,7 @@
 
 import { createClient } from '@/utils/supabase/server'
 import { after } from 'next/server'
-import { callGeminiJson } from '@/lib/gemini'
+import { askAIJson } from '@/lib/ai'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from '@/lib/profile-context'
 import { getAdminClient } from '@/lib/supabase-admin'
@@ -216,14 +216,14 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
             STEP: isLast ? WRAP_UP : ASK,
             QUESTION: kind ? INTENTS[kind].question : 'Who are you looking to meet?',
         }
-        const ask = () => callGeminiJson<{ reply: string; enough: boolean }>({
+        const ask = () => askAIJson<{ reply: string; enough: boolean }>({
             fast: true,
             systemPrompt: INTERVIEW_PROMPT.replace(/\{(PROFILE|STEP|QUESTION)\}/g, (_, key) => fill[key]),
             history,
             logPrefix: '[matchmaker]',
-            responseSchema: {
-                type: 'OBJECT',
-                properties: { reply: { type: 'STRING' }, enough: { type: 'BOOLEAN' } },
+            schema: {
+                type: 'object',
+                properties: { reply: { type: 'string' }, enough: { type: 'boolean' } },
                 required: ['reply', 'enough'],
             },
         })

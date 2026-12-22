@@ -1,4 +1,3 @@
-import { parseJsonReply } from './gemini'
 
 const MAX_LENGTH = 400
 
@@ -23,7 +22,7 @@ export function cleanHostMessage(raw: unknown, maxLength = MAX_LENGTH): string |
 
     if (/^(?:```|\{)/.test(text)) {
         try {
-            const inner = parseJsonReply<{ message?: unknown; reply?: unknown }>(text)
+            const inner = JSON.parse(text) as { message?: unknown; reply?: unknown }
             const message = inner.message ?? inner.reply
             if (typeof message !== 'string') return null
             text = message.trim()

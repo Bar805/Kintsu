@@ -1,6 +1,6 @@
 import { getAdminClient } from './supabase-admin'
 import { acceptMatch } from './accept-match'
-import { callGeminiJson } from './gemini'
+import { askAIJson } from './ai'
 import { cleanHostMessage } from './host-voice'
 import { PROFILE_COLUMNS, describeProfile, type ProfileForAI } from './profile-context'
 
@@ -62,11 +62,10 @@ export async function practiceReply(conversationId: string, messageId: string, p
     const me = profiles.find(p => p.id === partnerId)
     if (!me) return null
 
-    const { text } = await callGeminiJson<{ text: string }>({
+    const { text } = await askAIJson<{ text: string }>({
         fast: true,
         logPrefix: '[practice]',
-        temperature: 1,
-        responseSchema: { type: 'OBJECT', properties: { text: { type: 'STRING' } }, required: ['text'] },
+        schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
         prompt: `You are ${me.first_name}, texting with someone a mutual friend (Kintsu) just introduced you to.
 
 WHO YOU ARE:

@@ -1,18 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/utils/supabase/server'
-import { callGemini, parseJsonReply } from '@/lib/gemini'
+import { askAIJson } from '@/lib/ai'
 import { cleanHostMessage } from '@/lib/host-voice'
 import { interestsOf, describeProfile, PROFILE_COLUMNS, type ProfileForAI } from '@/lib/profile-context'
 
 // ─── Suggestion schema ─────────────────────────────────────────────────────
 
 const SUGGESTION_SCHEMA = {
-    type: "OBJECT",
+    type: "object",
     properties: {
         suggestions: {
-            type: "ARRAY",
+            type: "array",
             description: "Exactly 2 text message suggestions",
-            items: { type: "STRING" }
+            items: { type: "string" }
         }
     },
     required: ["suggestions"]
@@ -90,7 +90,7 @@ export async function GET(req: NextRequest) {
     )
 
     try {
-        let raw: string
+        let answer: { suggestions?: string[] }
 
         if (humanMessages.length === 0) {
             // ── ICEBREAKER MODE ──────────────────────────────────────────────
@@ -133,7 +133,7 @@ export async function GET(req: NextRequest) {
                 ? `User profiles:\n${profileContext}\n\nGenerate 2 icebreaker opening messages for You to send.`
                 : 'Generate 2 natural icebreaker opening messages.'
 
-            raw = await callGemini({ fast: true, systemPrompt: ICEBREAKER_PROMPT, prompt: userPrompt, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
+            answer = await askAIJson({ fast: true, systemPrompt: ICEBREAKER_PROMPT, prompt: userPrompt, schema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
         } else {
             // ── REPLY MODE ───────────────────────────────────────────────────
             const orderedMessages = [...(messages || [])].reverse()
@@ -152,16 +152,10 @@ export async function GET(req: NextRequest) {
                 ? `\n\nUser's previous messages for style reference:\n${userOwnMessages.slice(-5).map(m => `- "${m}"`).join('\n')}`
                 : ''
 
-            raw = await callGemini({ fast: true, systemPrompt: REPLY_PROMPT, prompt: `Recent chat:\n${chatLog}${styleNote}`, responseSchema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
+            answer = await askAIJson({ fast: true, systemPrompt: REPLY_PROMPT, prompt: `Recent chat:\n${chatLog}${styleNote}`, schema: SUGGESTION_SCHEMA, logPrefix: '[suggestions]' })
         }
 
-        try {
-            const parsed = parseJsonReply<{ suggestions?: string[] }>(raw)
-            return NextResponse.json({ suggestions: (parsed.suggestions || []).map(s => cleanHostMessage(s)).filter(Boolean).slice(0, 2) })
-        } catch (parseErr) {
-            console.error('[suggestions] Cleaned JSON parse failed:', parseErr)
-            return NextResponse.json({ suggestions: [] })
-        }
+        return NextResponse.json({ suggestions: (answer.suggestions || []).map(s => cleanHostMessage(s)).filter(Boolean).slice(0, 2) })
     } catch (err) {
         const detail = err instanceof Error ? err.message : String(err)
         console.error('[suggestions] Failed:', detail)

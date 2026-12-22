@@ -1,19 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { createQueryMock, createMockSupabaseClient } from '../mocks/supabase'
 
-function createGeminiResponse(textParts: string) {
-    return {
-        ok: true,
-        text: vi.fn().mockResolvedValue(JSON.stringify({
-            candidates: [
-                {
-                    content: {
-                        parts: [{ text: textParts }]
-                    }
-                }
-            ]
-        }))
-    }
+function createAIResponse(text: string) {
+    return { ok: true, text: vi.fn().mockResolvedValue(JSON.stringify({ stop_reason: 'end_turn', content: [{ type: 'text', text }] })) }
 }
 
 
@@ -80,6 +69,8 @@ describe('chat suggestions actions', () => {
     beforeEach(() => {
         vi.clearAllMocks()
         process.env.GOOGLE_API_KEY = 'test-key'
+        process.env.ANTHROPIC_API_KEY = 'k'
+        process.env.AI_RETRY_MS = '0'
         process.env.NEXT_PUBLIC_TRIO_USER_ID = 'trio-id'
 
         mockClient.auth.getUser.mockResolvedValue({
@@ -103,7 +94,7 @@ describe('chat suggestions actions', () => {
     describe('generateMeetupSuggestion', () => {
         it('uses 3-stage RAG pipeline: extract → Places API → synthesize', async () => {
 
-            // Stage 1: Gemini extracts search queries
+            // Stage 1: AI extracts search queries
             const searchResponse = {
                 queries: ["coffee shop", "climbing gym"],
                 locationContext: "Portland, OR"
@@ -119,14 +110,14 @@ describe('chat suggestions actions', () => {
                 }]
             }
 
-            // Stage 3: Gemini synthesizes the message
+            // Stage 3: AI synthesizes the message
             const synthResponse = {
                 message: "You two should check out Stumptown Coffee Roasters!"
             }
 
             vi.mocked(global.fetch)
-                // Stage 1: Gemini search extraction
-                .mockResolvedValueOnce(createGeminiResponse(
+                // Stage 1: AI search extraction
+                .mockResolvedValueOnce(createAIResponse(
                     JSON.stringify(searchResponse)
                 ) as unknown as Response)
                 // Stage 2a: Places API call for "coffee shop in Portland, OR"
@@ -139,8 +130,8 @@ describe('chat suggestions actions', () => {
                     ok: true,
                     json: vi.fn().mockResolvedValue({ places: [] }),
                 } as unknown as Response)
-                // Stage 3: Gemini synthesis
-                .mockResolvedValueOnce(createGeminiResponse(
+                // Stage 3: AI synthesis
+                .mockResolvedValueOnce(createAIResponse(
                     JSON.stringify(synthResponse)
                 ) as unknown as Response)
 
@@ -195,9 +186,9 @@ describe('chat suggestions actions', () => {
 
         it('returns null when Places API finds no venues', async () => {
 
-            // Stage 1: Gemini extracts queries
+            // Stage 1: AI extracts queries
             vi.mocked(global.fetch)
-                .mockResolvedValueOnce(createGeminiResponse(
+                .mockResolvedValueOnce(createAIResponse(
                     JSON.stringify({ queries: ["underwater basket weaving"], locationContext: "" })
                 ) as unknown as Response)
                 // Stage 2: Places API returns nothing

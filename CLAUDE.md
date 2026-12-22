@@ -4,13 +4,13 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
-**Kintsu** is a social matchmaking app where an AI persona ("Trio") facilitates 1:1 conversations between matched users. Built with Next.js App Router, Supabase, and Google Gemini.
+**Kintsu** is a social matchmaking app where an AI persona ("Trio") facilitates 1:1 conversations between matched users. Built with Next.js App Router, Supabase, and Claude.
 
 ### Stack
 
 - **Next.js 14+** with App Router, TypeScript (strict), Tailwind CSS v4
 - **Supabase** for auth, PostgreSQL database, real-time subscriptions
-- **Google Gemini API** (`@google/generative-ai`) for all AI features
+- **Claude API** (`claude-haiku-5-5`) for all AI features, called from `lib/ai.ts`. Google is only used for Places
 - **Framer Motion** for animations, **Sonner** for toasts
 
 ### Supabase Patterns
@@ -22,8 +22,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### AI Integration
 
-- All Gemini calls use retry logic with exponential backoff (2s, 4s, 8s) for 429 rate limits
-- Models: `gemini-2.5-flash` (chat, suggestions) and `gemini-2.5-pro` (evaluation)
+- The AI is retried twice when it is busy (429 or 5xx), never for a bad key or missing credit
 - JSON response format enforced via `responseMimeType: "application/json"`
 - Console logging prefixed with `[ai]`, `[suggestions]`, `[matchmaker]`, `[cognitive]`
 
@@ -31,7 +30,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY` (server-side only)
-- `GOOGLE_API_KEY` (Gemini)
+- `ANTHROPIC_API_KEY` (Claude)
+- `GOOGLE_API_KEY` (Google Places, optional)
 - `NEXT_PUBLIC_TRIO_USER_ID` (Trio system user)
 
 ### Theme Colors
@@ -53,12 +53,12 @@ The spec directory contains documentation for the project's workflow, data model
 
 ## How the AI host works (read before touching it)
 
-- `lib/gemini.ts` is the only place that calls Gemini. Use `callGeminiJson` with a schema.
+- `lib/ai.ts` is the only place that calls the AI. Use `askAIJson` with a schema.
 - `lib/host-voice.ts` (`cleanHostMessage`) is the only door between the AI and a chat. Every AI line shown to people must pass through it. If it returns null, the host stays quiet.
 - `lib/host-workflow.ts` decides whether the host speaks. It runs in `after()`, so sending a message never waits for it. Free checks run before any AI call.
 - `lib/find-match.ts` picks matches. `lib/profile-context.ts` is how every feature describes a person to the AI. New profile fields go there once.
 - Prompt files may only contain `{{UPPERCASE}}` placeholders that the code fills in. A test enforces this.
 - `lib/practice.ts` holds practice people for testing alone. They run only in development and only on accounts marked `(practice)`. Never answer for a real account.
 - `npm run sim` has bots talk while the real host listens (real AI, no database) and writes a report to `test conversations/`. Run it before and after changing the host's prompts or dials.
-- Pass `fast: true` to Gemini only for replies someone is waiting on: it races several models and gives up after 10 seconds, so every caller must handle failure. In the matchmaking interview, say honestly that the AI isn't responding. Never fill in with a stock question: matching depends on real answers. Matching and the host's judgement use the stronger model.
+- Pass `fast: true` only for replies someone is waiting on: it skips thinking. Every caller must handle failure. In the matchmaking interview, say honestly that the AI isn't responding. Never fill in with a stock question: matching depends on real answers. 
 - `message_memory` is no longer written or read. The table can stay.

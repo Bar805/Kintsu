@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { createMemoryDb, geminiReplies } from '../mocks/memory-db'
+import { createMemoryDb, aiReplies } from '../mocks/memory-db'
 
 const state = vi.hoisted(() => ({ db: null as any, background: [] as (() => Promise<void>)[] }))
 vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
@@ -18,14 +18,15 @@ function setup(profiles: any[], request: any, ...replies: any[]) {
         profiles, participants: [],
         match_requests: request ? [{ id: 'r', requester_id: 'alex', declined_user_ids: [], conversation_history: [], ...request }] : [],
     })
-    const ai = geminiReplies(...replies)
+    const ai = aiReplies(...replies)
     vi.stubGlobal('fetch', ai.fetchMock)
     return ai
 }
 const saved = () => state.db.tables.match_requests[0]
 
 beforeEach(() => {
-    process.env.GOOGLE_API_KEY = 'k'
+    process.env.ANTHROPIC_API_KEY = 'k'
+    process.env.AI_RETRY_MS = '0'
     process.env.MATCH_RETRY_MS = '0'
     process.env.NEXT_PUBLIC_TRIO_USER_ID = 'host'
     vi.spyOn(console, 'warn').mockImplementation(() => { })
@@ -46,7 +47,7 @@ describe('the interview', () => {
         expect(ai.prompts[0]).toContain('recharges alone')
     })
 
-    it('switches to a backup model when the first is overloaded', async () => {
+    it('tries again when the AI is overloaded', async () => {
         setup([person('alex')], { status: 'chatting' }, 503, { reply: 'Tell me more?', enough: false })
         expect((await chatWithMatchmaker('hi', 'r')).reply).toBe('Tell me more?')
     })
@@ -59,18 +60,10 @@ describe('the interview', () => {
         expect(state.background).toHaveLength(0)
     })
 
-    it('does not wait for a model that hangs', async () => {
-        setup([person('alex')], { status: 'chatting' })
-        const asked: string[] = []
-        vi.stubGlobal('fetch', async (url: string) => {
-            asked.push(url)
-            if (asked.length === 1) return new Promise(() => { }) // never answers
-            return { ok: true, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"reply":"Tell me more?","enough":false}' }] } }] }) }
-        })
-        const started = Date.now()
-        expect((await chatWithMatchmaker('hi', 'r')).reply).toBe('Tell me more?')
-        expect(Date.now() - started).toBeLessThan(4000)
-        expect(asked).toHaveLength(2)
+    it('does not keep trying when the key or the credit is the problem', async () => {
+        const ai = setup([person('alex')], { status: 'chatting' }, 401)
+        expect((await chatWithMatchmaker('hi', 'r')).failed).toBe(true)
+        expect(ai.prompts).toHaveLength(1)
     })
 
     it('does not start a second search for a request that is already running', async () => {
