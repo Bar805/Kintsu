@@ -9,7 +9,7 @@ import { cancelRequest, chatWithMatchmaker, getActiveMatchRequest, setDatePrefer
 import { INTENTS, intentOf, readOpenTo, type Intent } from '@/lib/profile-options'
 import { HostMark, IntentArt, Searching } from './art'
 import { PreferenceButtons } from './OpenToPicker'
-import { BackButton, Bubble, Button, Composer, HostLine, HostThinking, LocalTime, Screen, TextButton } from './ui'
+import { BackButton, Bubble, Button, Composer, HostLine, HostThinking, Deadline, Screen, TextButton } from './ui'
 
 const ABOUT: Record<Intent, string> = {
     date: 'Someone who said yes to dates too',
@@ -104,7 +104,7 @@ export default function AskKintsu({ initial, lookingFor, compact }: {
                 </Status>
             )}
             {status === 'pending_approval' && request && (
-                <Status art={<HostMark className="size-28 shrink-0" />} title="I’ve asked someone" text={<>They have until <LocalTime at={request.expires_at} options={{ weekday: 'long', hour: 'numeric', minute: '2-digit' }} /> to answer. If it’s a yes, your conversation opens here.</>}>
+                <Status art={<HostMark className="size-28 shrink-0" />} title="I’ve asked someone" text={<Deadline calm at={request.expires_at} onOver={refresh}>{({ when }) => `They have until ${when} to answer. If it’s a yes, your conversation opens here.`}</Deadline>}>
                     <TextButton disabled={busy} onClick={cancel}>Never mind</TextButton>
                 </Status>
             )}

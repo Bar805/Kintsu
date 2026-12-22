@@ -1,7 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { HostMark } from './art'
+import { COUNTDOWN_HOURS, deadline } from '@/lib/deadline'
+import { C, HostMark } from './art'
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement>
 
@@ -117,10 +118,36 @@ export function Composer({ value, onChange, onSend, placeholder, busy, autoFocus
     )
 }
 
-/** Shown only in the browser, so it uses the reader's own time zone. */
-export function LocalTime({ at, options }: { at: string; options: Intl.DateTimeFormatOptions }) {
-    const [text, setText] = useState('')
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    useEffect(() => setText(new Date(at).toLocaleString([], options)), [at])
-    return <time dateTime={at}>{text}</time>
+/**
+ * Words that keep up with the clock: "by tomorrow at 1:43 PM", then "today", then for the last five hours
+ * a clock face that empties and the time left. `calm` keeps to the time of day, for someone who can only wait.
+ * Shown only in the browser, so it uses the reader's own time zone.
+ */
+export function Deadline({ at, calm, onOver, children }: { at: string; calm?: boolean; onOver?: () => void; children: (time: { left: string | null; when: string }) => React.ReactNode }) {
+    const [now, setNow] = useState<number | null>(null)
+    const over = now !== null && deadline(at, now).over
+    const done = useRef(onOver)
+    useEffect(() => { done.current = onOver })
+    useEffect(() => {
+        const tick = () => setNow(Date.now())
+        tick()
+        const timer = setInterval(tick, 5000)
+        document.addEventListener('visibilitychange', tick) // phones stop the clock in the background
+        return () => { clearInterval(timer); document.removeEventListener('visibilitychange', tick) }
+    }, [at])
+    useEffect(() => { if (over) done.current?.() }, [over])
+
+    if (now === null) return <span className="invisible">{children({ left: null, when: 'tomorrow at 10:00' })}</span>
+    const { left, when } = deadline(at, now, !calm)
+    if (!left) return <time dateTime={at}>{children({ left, when })}</time>
+    const share = Math.max(0.02, (new Date(at).getTime() - now) / (COUNTDOWN_HOURS * 36e5))
+    return (
+        <time dateTime={at} className="flex items-center gap-2.5">
+            <svg viewBox="0 0 32 32" className="size-7 shrink-0 -rotate-90" aria-hidden="true">
+                <circle cx="16" cy="16" r="16" fill={C.ink} />
+                <circle cx="16" cy="16" r="6.5" fill="none" stroke={C.mustard} strokeWidth="13" pathLength="100" strokeDasharray={`${share * 100} 100`} />
+            </svg>
+            <span>{children({ left, when })}</span>
+        </time>
+    )
 }

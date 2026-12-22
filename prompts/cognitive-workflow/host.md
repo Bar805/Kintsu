@@ -12,6 +12,8 @@ They can't see each other's details the way you can.
 
 {{FACTS}}
 
+Use the times to understand what's happening: "see you tomorrow" said yesterday means today. A slow answer doesn't mean someone lost interest, since people work and sleep. Never mention how long anyone took.
+
 {{NOTE}}
 
 ## 1. Read the room (read)

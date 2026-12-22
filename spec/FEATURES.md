@@ -10,8 +10,9 @@ Bar's list of what must not disappear. Build on these. Before removing or changi
 - Kintsu writes the first message in the chat, naming both people (`introMessage`)
 
 ## In a chat
-- **The 24-hour clock:** both people must write within 24 hours or the chat closes. It stops for good once both have (`accept-match.ts`, `sendMessage`, `archiveExpiredConversations`). Closed chats stay readable
+- **The 24-hour clock:** both people must write within 24 hours or the chat closes. It stops for good once both have (`accept-match.ts`, `sendMessage`, `archiveExpiredConversations`). Closed chats stay readable. The person who still has to write sees "by tomorrow at 1:43 PM", which becomes "today" at midnight and a countdown for the last five hours. The one who is waiting only sees the time (`lib/deadline.ts`)
 - **"Would you meet them in person?" / "I would":** was the "Interested?" button. Secret until both say yes, and can be undone until then. Then Kintsu suggests two real places with map links (`chat-suggestions.ts`)
+- **When every message was sent is always saved** (`messages.created_at`), and Kintsu reads it: pauses, the time now, and how long each person usually takes. It is not shown to people, on purpose
 - Ideas for a first message, and ideas for a reply on request (`app/api/suggestions`)
 - Kintsu as the third friend: when it speaks and how recent lines count against it (`TUNING-GUIDE.md`)
 - Kintsu comes back after a silence (`check-in.md`)
@@ -21,9 +22,9 @@ Bar's list of what must not disappear. Build on these. Before removing or changi
 - Name, age (18+), gender, photo, what you're open to, five dials with a live pattern, up to five badges or your own, and an introduction Kintsu writes from two questions
 
 ## Changed from the first version (April 2026)
-- The countdown that ticked by the second is now a sentence with the day and time it closes
+- The countdown that ticked by the second is now a sentence that keeps up with the time, and a calmer countdown for the last five hours
 - The "Interested?" button used to be there from the first moment. Now it appears once both have written
-- The time under each message is gone
+- The time under each message is no longer shown (still saved, see above)
 - The reason for a match was three bullets. Now it is one or two sentences
 - Settings is gone: sign out moved to You, and the other rows and the bell did nothing
 - The "Online" label is gone: it was always on, whether they were online or not

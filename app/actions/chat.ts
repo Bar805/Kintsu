@@ -183,11 +183,13 @@ export async function sendMessage(conversationId: string, content: string, id?: 
     // --- CHECK IF CONVERSATION IS ARCHIVED ---
     const { data: convCheck } = await adminClient
         .from('conversations')
-        .select('is_active')
+        .select('is_active, timer_expires_at')
         .eq('id', conversationId)
         .single()
 
-    if (convCheck && !convCheck.is_active) {
+    // The clock counts even if nobody has opened the app since it ran out
+    const ranOut = convCheck?.timer_expires_at && new Date(convCheck.timer_expires_at).getTime() < Date.now()
+    if (convCheck && (!convCheck.is_active || ranOut)) {
         console.log('Cannot send message: conversation is archived')
         return false
     }

@@ -350,7 +350,7 @@ export async function getConversationMeta(
         timerExpiresAt: conv.timer_expires_at,
         isInterested: (conv.interested_user_ids || []).includes(userId),
         meetupSuggested: conv.meetup_suggested || false,
-        isActive: conv.is_active ?? true,
+        isActive: (conv.is_active ?? true) && !(conv.timer_expires_at && new Date(conv.timer_expires_at).getTime() < Date.now()),
         userIdsWhoMessaged: conv.user_ids_who_messaged || [],
     }
 }

@@ -9,7 +9,7 @@ import { createClient } from '@/utils/supabase/client'
 import { getPendingMatchForUser, respondToMatch, type Introduction as Intro } from '@/app/actions/matchmaker'
 import { INTENTS } from '@/lib/profile-options'
 import { Avatar, Meeting } from './art'
-import { BackButton, Button, LocalTime, TextButton } from './ui'
+import { BackButton, Button, Deadline, TextButton } from './ui'
 
 /** Someone asked to meet you. A band on the home screen that opens into the full introduction. */
 export default function Introduction({ initial, myDials }: { initial: Intro | null; myDials?: Partial<Dials> | null }) {
@@ -61,7 +61,7 @@ export default function Introduction({ initial, myDials }: { initial: Intro | nu
                 <span className="flex items-center justify-between gap-4 px-6 py-4">
                     <span>
                         <span className="block text-2xl leading-tight font-medium">{person.first_name} would like to meet you</span>
-                        <span className="block">Answer by <LocalTime at={expiresAt} options={{ weekday: 'long', hour: 'numeric', minute: '2-digit' }} /></span>
+                        <span className="mt-0.5 block"><Deadline at={expiresAt} onOver={refresh}>{({ left, when }) => (left ? `${left} left to answer` : `Answer by ${when}`)}</Deadline></span>
                     </span>
                     <svg width="12" height="20" viewBox="0 0 10 18" fill="none" stroke="currentColor" strokeWidth="1.8" className="shrink-0" aria-hidden="true"><path d="m1.5 2 7 7-7 7" /></svg>
                 </span>

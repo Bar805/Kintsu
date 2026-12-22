@@ -95,11 +95,16 @@ interface Decision { read: string; going: number; moment: Moment; options: strin
 /** Counted, not guessed, so the AI doesn't call a chat one-sided over one short answer. */
 export function describeBalance(messages: ChatMessage[], names: Map<string, string>): string {
     const recent = messages.filter(m => !m.is_ai_generated).slice(-12)
+    /** How long someone usually takes to answer the other: the middle one of their times. */
+    const answersIn = (id: string) => {
+        const waits = recent.flatMap((m, i) => (i && m.sender_id === id && recent[i - 1].sender_id !== id ? [at(m) - at(recent[i - 1])] : [])).filter(ms => ms >= 0).sort((a, b) => a - b)
+        return waits.length ? ` Usually answers within ${howLong(waits[Math.floor(waits.length / 2)])}.` : ''
+    }
     return [...names].map(([id, name]) => {
         const said = recent.filter(m => m.sender_id === id)
         const words = said.reduce((n, m) => n + m.content.trim().split(/\s+/).length, 0)
         const questions = said.reduce((n, m) => n + (m.content.match(/[?؟]/g) || []).length, 0)
-        return `${name}: ${said.length} messages, about ${said.length ? Math.round(words / said.length) : 0} words each, ${questions} questions asked.`
+        return `${name}: ${said.length} messages, about ${said.length ? Math.round(words / said.length) : 0} words each, ${questions} questions asked.${answersIn(id)}`
     }).join('\n')
 }
 
@@ -124,8 +129,9 @@ export async function readCold(people: string, chat: string, line: string) {
     })
 }
 
-/** "3 hours", "2 days" */
+/** "4 minutes", "3 hours", "2 days" */
 export const howLong = (ms: number) => {
+    if (ms < 1.5 * HOUR) return ms < 90_000 ? '1 minute' : `${Math.round(ms / 60_000)} minutes`
     const hours = Math.round(ms / HOUR)
     return hours < 36 ? `${hours} hours` : `${Math.round(hours / 24)} days`
 }
@@ -135,7 +141,7 @@ const when = (time: number) => new Date(time).toLocaleString('en-US', { weekday:
 export const writeOut = (messages: ChatMessage[], names: Map<string, string>, dated = false) => messages
     .map((m, i) => {
         const pause = i ? at(m) - at(messages[i - 1]) : dated ? Infinity : 0
-        const stamp = pause > 6 * HOUR ? `(${pause === Infinity ? '' : `${howLong(pause)} later, `}${when(at(m))})\n` : ''
+        const stamp = pause > HOUR ? `(${pause === Infinity ? '' : `${howLong(pause)} later, `}${when(at(m))})\n` : ''
         return `${stamp}${i + 1}. ${m.is_ai_generated ? 'Kintsu' : names.get(m.sender_id) || 'Someone'}: ${m.content.replace(/\[MEETUP_PLACES\][\s\S]*/, '(suggested places)')}`
     })
     .join('\n')
@@ -203,7 +209,7 @@ async function hostWorkflow(conversationId: string, messageId: string) {
         prompt: await loadPrompt('host.md', {
             PROFILES: people,
             MESSAGES: transcript,
-            FACTS: `Lately:\n${describeBalance(messages, names)}\nYou last spoke ${messagesSinceHost(messages)} messages ago.\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long', timeZone: process.env.TIME_ZONE || undefined })}.`,
+            FACTS: `Lately:\n${describeBalance(messages, names)}\nYou last spoke ${messagesSinceHost(messages)} messages ago.\nIt is now ${when(Date.now())}.`,
             NOTE: lastLine?.endsWith('?') ? 'The last thing you said was a question. This time, don\'t ask one.' : '',
         }),
         schema: DECISION,

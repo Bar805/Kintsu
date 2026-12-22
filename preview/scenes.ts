@@ -64,6 +64,8 @@ export const SCENES: { group: string; scenes: Scene[] }[] = [
     ] },
     { group: 'In a chat', scenes: [
         scene('new-chat', 'New chat, 24 hours running', '/dashboard?conversationId=chat-tamar', () => join(chat('Tamar', 1, [['k', 'Alex, Tamar. One of you has never once arrived hungry and left hungry.']]))),
+        scene('hours-left', 'New chat, 3 hours left', '/dashboard?conversationId=chat-tamar', () => join(chat('Tamar', 20.8, [['k', 'Alex, Tamar. One of you has never once arrived hungry and left hungry.']]))),
+        scene('last-minute', 'New chat, last minute', '/dashboard?conversationId=chat-tamar', () => join(chat('Tamar', 23.99, [['k', 'Alex, Tamar. One of you has never once arrived hungry and left hungry.']]))),
         scene('said-hello', 'You wrote, they haven’t', '/dashboard?conversationId=chat-tamar', () => join(chat('Tamar', 6, [['k', 'Alex, Tamar. One of you has never once arrived hungry and left hungry.'], ['me', 'I have a feeling that’s you']]))),
         scene('would-you-meet', 'Going well: “I would”', '/dashboard?conversationId=chat-noga', () => join(noga())),
         scene('both-would', 'You both would', '/dashboard?conversationId=chat-noga', () => join(chat('Noga', 1, [...NOGA, ['k', PLACES]], { interested_user_ids: [ME, id('Noga')], meetup_suggested: true }))),

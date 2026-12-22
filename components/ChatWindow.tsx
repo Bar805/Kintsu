@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
 import { toast } from 'sonner'
 import type { ConversationWithDetails, Message } from '@/types/database'
@@ -9,7 +10,7 @@ import { createClient } from '@/utils/supabase/client'
 import { getPartner, sendMessage, type PartnerProfile } from '@/app/actions/chat'
 import { getConversationMeta, markInterested } from '@/app/actions/chat-suggestions'
 import { Avatar, C, Pattern, Tile } from './art'
-import { BackButton, Bubble, Composer, HostLine, LocalTime } from './ui'
+import { BackButton, Bubble, Composer, Deadline, HostLine } from './ui'
 
 interface MeetupPlace { name: string; category: string; mapsQuery: string; googleMapsUri?: string; address?: string }
 
@@ -20,6 +21,7 @@ function parseMeetup(content: string): { text: string; places: MeetupPlace[] } {
 }
 
 export default function ChatWindow({ conversation, initialMessages, currentUserId }: { conversation: ConversationWithDetails; initialMessages: Message[]; currentUserId: string }) {
+    const router = useRouter()
     const name = conversation.partner_name || 'them'
     const [messages, setMessages] = useState(initialMessages)
     const [draft, setDraft] = useState('')
@@ -92,6 +94,9 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
     }, [])
 
     // ─── Actions ─────────────────────────────────────────────────────────────
+
+    // Time ran out while this was open
+    const close = () => { setIsActive(false); router.refresh() }
 
     const send = async () => {
         const content = draft.trim()
@@ -177,9 +182,9 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
                     )}
 
                     {!bothWrote && closesAt && (
-                        <p className="mb-2.5 leading-snug">{fromPeople.some(m => m.sender_id === currentUserId)
-                            ? <>{name} has until <LocalTime at={closesAt} options={{ weekday: 'long', hour: 'numeric', minute: '2-digit' }} /> to say hello back.</>
-                            : <>Say hello by <LocalTime at={closesAt} options={{ weekday: 'long', hour: 'numeric', minute: '2-digit' }} />, or this one closes.</>}</p>
+                        <div className="mb-2.5 leading-snug">{fromPeople.some(m => m.sender_id === currentUserId)
+                            ? <Deadline calm at={closesAt} onOver={close}>{({ when }) => `${name} has until ${when} to say hello back.`}</Deadline>
+                            : <Deadline at={closesAt} onOver={close}>{({ left, when }) => (left ? <><b className="font-semibold tabular-nums">{left} left</b> to say hello, or this one closes.</> : `Say hello by ${when}, or this one closes.`)}</Deadline>}</div>
                     )}
 
                     {bothWrote && !meetupSuggested && (

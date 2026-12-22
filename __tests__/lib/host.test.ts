@@ -164,6 +164,16 @@ describe('when the host may speak', () => {
             .toBe('Alex: 1 messages, about 5 words each, 2 questions asked.\nMaya: 1 messages, about 1 words each, 0 questions asked.')
     })
 
+    it('is told when things were said and how long people take to answer', async () => {
+        const start = Date.now() - 5 * 3.6e6
+        const minutes = [0, 1, 6, 186, 191]
+        const { ai } = setup(chat.map((m, i) => ({ ...m, created_at: new Date(start + minutes[i] * 6e4).toISOString() })), says('stuck', 1))
+        await runHostWorkflow('c', '5')
+        expect(ai.prompts[0]).toContain('3 hours later')
+        expect(ai.prompts[0]).toContain('Usually answers within 5 minutes')
+        expect(ai.prompts[0]).toContain('It is now')
+    })
+
     it('leaves planning to them', async () => {
         const { posted } = setup(chat, says('planning', 4))
         await runHostWorkflow('c', '5')

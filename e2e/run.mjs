@@ -278,6 +278,7 @@ try {
         db.conversations.push(open)
         db.participants.push(...[a, b].map(user_id => ({ conversation_id: open.id, user_id })))
         await alex.goto(`${APP}/dashboard?conversationId=${open.id}`)
+        await alex.getByText(/hr left|min left/).waitFor() // under five hours: a countdown
         await alex.getByText('or this one closes').waitFor()
         open.timer_expires_at = new Date(Date.now() - 1000).toISOString()
         await alex.reload()
