@@ -7,7 +7,7 @@ import { toast } from 'sonner'
 import type { Profile } from '@/types/database'
 import { saveProfile, type ProfileChanges } from '@/app/actions/profile'
 import { createClient } from '@/utils/supabase/client'
-import { DIALS, GENDERS, MIN_AGE, readDials, readOpenTo, writeOpenTo, zoneOf } from '@/lib/profile-options'
+import { dateWords, DIALS, GENDERS, MIN_AGE, readDials, readOpenTo, writeOpenTo, zoneOf } from '@/lib/profile-options'
 import { Pattern, Tile } from '@/components/art'
 import BadgePicker from '@/components/BadgePicker'
 import DialSet from '@/components/DialSet'
@@ -188,7 +188,7 @@ function Overview({ profile, name, age, dials, badges, summary, photo, setPhoto,
 }) {
     const router = useRouter()
     const [leaving, setLeaving] = useState(false)
-    const openText = [open.date && `Dates with ${open.date}`, open.friend && 'Friends', open.work && 'Work'].filter(Boolean).join(', ')
+    const openText = [open.date && `Dates with ${dateWords(open.date)}`, open.friend && 'Friends', open.work && 'Work'].filter(Boolean).join(', ')
     const strongest = DIALS.filter(d => zoneOf(dials[d.key]) !== 1).sort((a, b) => Math.abs(dials[b.key] - 50) - Math.abs(dials[a.key] - 50)).slice(0, 2)
         .map(d => d.words[zoneOf(dials[d.key])]).join(', ') || 'A bit of everything'
 
@@ -208,7 +208,7 @@ function Overview({ profile, name, age, dials, badges, summary, photo, setPhoto,
                     </button>
                     <div className="mt-6 border-t border-ink/20">
                         <Row title="Name, age, gender" text={[name, age, GENDERS.find(([v]) => v === profile.gender && v !== 'Prefer not to say')?.[1]].filter(Boolean).join(', ')} onClick={() => onEdit('basics')} />
-                        <Row title="Open to" text={openText} onClick={() => onEdit('open')} />
+                        <Row wrap title="Open to" text={openText} onClick={() => onEdit('open')} />
                         <Row title="How you are" text={strongest} onClick={() => onEdit('dials')} />
                         <Row title="What friends say" text={badges.join(', ')} onClick={() => onEdit('badges')} />
                     </div>
@@ -222,12 +222,12 @@ function Overview({ profile, name, age, dials, badges, summary, photo, setPhoto,
     )
 }
 
-function Row({ title, text, onClick }: { title: string; text: string; onClick: () => void }) {
+function Row({ title, text, wrap, onClick }: { title: string; text: string; wrap?: boolean; onClick: () => void }) {
     return (
         <button type="button" onClick={onClick} className="flex w-full items-center gap-4 border-b border-ink/20 py-4 text-left active:opacity-60">
             <span className="min-w-0 flex-1">
                 <span className="block font-semibold">{title}</span>
-                <span className="block truncate">{text}</span>
+                <span className={wrap ? 'block leading-snug' : 'block truncate'}>{text}</span>
             </span>
             <svg width="10" height="18" viewBox="0 0 10 18" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m1.5 2 7 7-7 7" /></svg>
         </button>

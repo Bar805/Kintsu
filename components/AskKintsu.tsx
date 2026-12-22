@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { createClient } from '@/utils/supabase/client'
 import { cancelRequest, chatWithMatchmaker, getActiveMatchRequest, setDatePreference, type MatchRequest } from '@/app/actions/matchmaker'
-import { INTENTS, intentOf, readOpenTo, type Intent } from '@/lib/profile-options'
+import { INTENTS, intentOf, readOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
 import { HostMark, IntentArt, Searching } from './art'
 import { PreferenceButtons } from './OpenToPicker'
 import { BackButton, Bubble, Button, Composer, HostLine, HostThinking, Deadline, Screen, TextButton } from './ui'
@@ -159,6 +159,7 @@ function Interview({ intent, resume, needsPreference, onClose }: { intent: Inten
     useEffect(() => { closed.current = false; return () => { closed.current = true } }, [])
     const [done, setDone] = useState(false)
     const [askWho, setAskWho] = useState(needsPreference)
+    const [who, setWho] = useState<DatePreference | null>(null)
     const end = useRef<HTMLDivElement>(null)
 
     useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [lines, thinking, done, trouble])
@@ -210,18 +211,18 @@ function Interview({ intent, resume, needsPreference, onClose }: { intent: Inten
                 bodyClass="flex flex-col"
                 footer={done
                     ? <Button onClick={onClose}>Sounds good</Button>
-                    : askWho ? null
+                    : askWho ? <Button disabled={!who} onClick={async () => {
+                        const { success } = await setDatePreference(who!).catch(() => ({ success: false }))
+                        if (success) setAskWho(false)
+                        else toast('That didn’t save. Please try again.')
+                    }}>Continue</Button>
                         : <Composer value={draft} onChange={setDraft} onSend={send} busy={thinking || trouble === 'stopped'} placeholder="Tell Kintsu" autoFocus />}
             >
                 <div className="mt-auto flex flex-col gap-4 px-5 pt-6 pb-3">
                     {askWho ? (
                         <>
-                            <HostLine>Lovely. Who are you interested in?</HostLine>
-                            <PreferenceButtons onPick={async p => {
-                                const { success } = await setDatePreference(p).catch(() => ({ success: false }))
-                                if (success) setAskWho(false)
-                                else toast('That didn’t save. Please try again.')
-                            }} />
+                            <HostLine>Lovely. Who are you interested in? Pick as many as you like.</HostLine>
+                            <PreferenceButtons value={who} onPick={setWho} />
                             <p className="pb-6 leading-snug">This also means others can ask to take you out. You can change it any time under You.</p>
                         </>
                     ) : (

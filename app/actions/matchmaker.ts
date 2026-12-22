@@ -9,7 +9,7 @@ import { getAdminClient } from '@/lib/supabase-admin'
 import { acceptMatch } from '@/lib/accept-match'
 import { CHARACTER } from '@/lib/kintsu-character'
 import { findMatch } from '@/lib/find-match'
-import { INTENTS, intentOf, readOpenTo, writeOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
+import { INTENTS, intentOf, isOpenToFormat, readOpenTo, writeOpenTo, type DatePreference, type Intent } from '@/lib/profile-options'
 import type { Dials } from '@/types/database'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -330,7 +330,7 @@ export async function cancelRequest(requestId: string): Promise<{ success: boole
 export async function setDatePreference(preference: DatePreference): Promise<{ success: boolean }> {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
-    if (!user || !['women', 'men', 'everyone'].includes(preference)) return { success: false }
+    if (!user || !isOpenToFormat(`date:${preference}`)) return { success: false }
 
     const { data } = await supabase.from('profiles').select('looking_for').eq('id', user.id).single()
     const { error } = await supabase.from('profiles')

@@ -109,7 +109,7 @@ try {
         await page.click('role=switch[name=/Friends/]')
         await page.click('role=switch[name=/Dates/]')
         assert(await next.isDisabled(), 'dates needs an answer to "with whom"')
-        await page.click('button:has-text("Everyone")')
+        for (const who of ['Women', 'Men', 'Non-binary']) await page.click(`role=button[name="${who}"]`) // all three means everyone
         await shot(page, '03-open')
         await next.click()
 
@@ -315,9 +315,11 @@ try {
     await step('someone can change their mind and stop a search', async () => {
         await alex.goto(`${APP}/dashboard`)
         await alex.click('role=button[name=/^A date/]')
-        await alex.click('button:has-text("Women")')
+        await alex.click('role=button[name="Women"]')
+        await alex.click('role=button[name="Non-binary"]')
+        await alex.click('button:has-text("Continue")')
         await alex.getByText('easy to be around').waitFor()
-        assert.equal(db.profiles.find(p => p.id === ALEX).looking_for, 'date:women,friend,work')
+        assert.equal(db.profiles.find(p => p.id === ALEX).looking_for, 'date:women+nonbinary,friend,work')
         for (const text of ['kind', 'curious', 'around 30']) { await say(alex, text); await alex.waitForTimeout(900) }
         await alex.click('button:has-text("Sounds good")')
         await alex.getByText('Nobody I’d stand behind yet').waitFor() // Maya never said yes to dates

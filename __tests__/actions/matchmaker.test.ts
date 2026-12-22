@@ -106,6 +106,19 @@ describe('choosing a match', () => {
         expect(saved().status).toBe('error')
     })
 
+    it('finds a date for a non-binary person among those who picked non-binary', async () => {
+        const ai = setup([
+            person('alex', { gender: 'Non-binary', looking_for: 'date:women+nonbinary' }),
+            person('menonly', { gender: 'Female', looking_for: 'date:men' }),
+            person('aman', { gender: 'Male', looking_for: 'date:everyone' }),
+            person('unsaid', { gender: 'Prefer not to say', looking_for: 'date:everyone' }),
+            person('maya', { gender: 'Female', looking_for: 'date:men+nonbinary' }),
+        ], { ...request, conversation_history: [{ role: 'user', content: "I'm looking for a date. Someone kind" }] }, PICK)
+        await findMatch('r')
+        expect(saved().matched_user_id).toBe('maya')
+        expect(ai.prompts[0]).not.toContain('#2')
+    })
+
     it('only offers dates when both people said yes to each other', async () => {
         const ai = setup([
             person('alex', { gender: 'Male', looking_for: 'date:women' }),

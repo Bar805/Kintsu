@@ -46,10 +46,13 @@ export const BADGES: { group: string; items: string[] }[] = [
 export const sameBadge = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
 // ─── What someone is open to ─────────────────────────────────────────────────
-// Saved in profiles.looking_for as, for example, "date:women,friend,work"
+// Saved in profiles.looking_for as, for example, "date:women+nonbinary,friend,work"
 
 export type Intent = 'date' | 'friend' | 'work'
-export type DatePreference = 'women' | 'men' | 'everyone'
+/** One or more of DATE_KINDS joined by "+", or "everyone" when all are picked. */
+export type DatePreference = string
+export const DATE_KINDS = [['women', 'Women', 'Female'], ['men', 'Men', 'Male'], ['nonbinary', 'Non-binary', 'Non-binary']] as const
+export type DateKind = (typeof DATE_KINDS)[number][0]
 export interface OpenTo { date: DatePreference | null; friend: boolean; work: boolean }
 
 export const INTENTS: Record<Intent, { label: string; opening: string; seeks: string; question: string }> = {
@@ -58,7 +61,22 @@ export const INTENTS: Record<Intent, { label: string; opening: string; seeks: st
     work: { label: 'A work contact', opening: "I'm looking for a work contact.", seeks: 'is looking for a work contact', question: 'What are you working on, and who would be good to know?' },
 }
 
-const SAVED_FORMAT = /^(?:date:(?:women|men|everyone)|friend|work)(?:,(?:date:(?:women|men|everyone)|friend|work))*$/
+export const datesWith = (p?: DatePreference | null): DateKind[] =>
+    DATE_KINDS.map(([kind]) => kind).filter(kind => p === 'everyone' || p?.split('+').includes(kind))
+
+/** Adds or removes one. All three together mean everyone. None means no answer yet. */
+export function toggleDate(p: DatePreference | null | undefined, kind: DateKind): DatePreference | null {
+    const before = datesWith(p)
+    const now = DATE_KINDS.map(([k]) => k).filter(k => (k === kind ? !before.includes(k) : before.includes(k)))
+    return now.length === DATE_KINDS.length ? 'everyone' : now.join('+') || null
+}
+
+/** "women and non-binary people" */
+export const dateWords = (p: DatePreference) =>
+    p === 'everyone' ? p : datesWith(p).map(k => (k === 'nonbinary' ? 'non-binary people' : k)).join(' and ')
+
+const DATE = 'date:(?:everyone|(?:women|men|nonbinary)(?:\\+(?:women|men|nonbinary))*)'
+const SAVED_FORMAT = new RegExp(`^(?:${DATE}|friend|work)(?:,(?:${DATE}|friend|work))*$`)
 
 export const isOpenToFormat = (text: string) => SAVED_FORMAT.test(text)
 
@@ -66,7 +84,7 @@ export const isOpenToFormat = (text: string) => SAVED_FORMAT.test(text)
 export function readOpenTo(saved?: string | null): OpenTo {
     if (!saved || !isOpenToFormat(saved)) return { date: null, friend: true, work: true }
     const parts = saved.split(',')
-    const date = parts.find(p => p.startsWith('date:'))?.slice(5) as DatePreference | undefined
+    const date = parts.find(p => p.startsWith('date:'))?.slice(5)
     return { date: date ?? null, friend: parts.includes('friend'), work: parts.includes('work') }
 }
 
@@ -79,8 +97,9 @@ export function intentOf(history?: { role: string; content: string }[] | null): 
     return (Object.keys(INTENTS) as Intent[]).find(i => first.startsWith(INTENTS[i].opening)) ?? null
 }
 
+/** Someone who would rather not say their gender only fits people who picked everyone: we never guess. */
 const wants = (preference: DatePreference | null, gender?: string | null) =>
-    preference === 'everyone' || (preference === 'women' && gender === 'Female') || (preference === 'men' && gender === 'Male')
+    preference === 'everyone' || DATE_KINDS.some(([kind, , saved]) => saved === gender && datesWith(preference).includes(kind))
 
 type Person = { gender?: string | null; looking_for?: string | null }
 

@@ -1,6 +1,6 @@
 'use client'
 
-import type { DatePreference, Intent, OpenTo } from '@/lib/profile-options'
+import { DATE_KINDS, datesWith, toggleDate, type DatePreference, type Intent, type OpenTo } from '@/lib/profile-options'
 import { IntentArt } from './art'
 
 const ROWS: { intent: Intent; title: string; text: string }[] = [
@@ -8,14 +8,15 @@ const ROWS: { intent: Intent; title: string; text: string }[] = [
     { intent: 'friend', title: 'Friends', text: 'People to do things with' },
     { intent: 'work', title: 'Work', text: 'People in or near your field' },
 ]
-const PREFERENCES: [DatePreference, string][] = [['women', 'Women'], ['men', 'Men'], ['everyone', 'Everyone']]
 
-export function PreferenceButtons({ value, onPick }: { value?: DatePreference | null; onPick: (p: DatePreference) => void }) {
+/** Pick one or more. Null when nothing is picked. */
+export function PreferenceButtons({ value, onPick }: { value: DatePreference | null; onPick: (p: DatePreference | null) => void }) {
+    const picked = datesWith(value)
     return (
         <div className="grid grid-cols-3 gap-2" role="group" aria-label="Who you would like to date">
-            {PREFERENCES.map(([key, label]) => (
-                <button key={key} type="button" aria-pressed={value === key} onClick={() => onPick(key)}
-                    className={`h-12 rounded-lg font-medium transition-colors ${value === key ? 'bg-orange text-white' : 'bg-white'}`}>
+            {DATE_KINDS.map(([kind, label]) => (
+                <button key={kind} type="button" aria-pressed={picked.includes(kind)} onClick={() => onPick(toggleDate(value, kind))}
+                    className={`h-12 rounded-lg font-medium transition-colors ${picked.includes(kind) ? 'bg-orange text-white' : 'bg-white'}`}>
                     {label}
                 </button>
             ))}
@@ -51,8 +52,8 @@ export default function OpenToPicker({ value, asking, onChange }: {
                         </button>
                         {intent === 'date' && on && (
                             <div className="pt-3 pb-2">
-                                <p className="mb-2 font-medium">With</p>
-                                <PreferenceButtons value={value.date} onPick={p => onChange({ ...value, date: p }, false)} />
+                                <p className="mb-2 font-medium">With any of these</p>
+                                <PreferenceButtons value={value.date} onPick={p => onChange({ ...value, date: p }, !p)} />
                             </div>
                         )}
                     </div>
