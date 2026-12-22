@@ -13,3 +13,7 @@
 
 # System files
 .DS_Store
+
+
+# Bot conversations
+/test conversations/
