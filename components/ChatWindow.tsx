@@ -144,7 +144,7 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
                     <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M13.5 4 6.5 11l7 7" /></svg>
                 </Link>
                 <button type="button" onClick={() => setShowPartner(true)} aria-label={`About ${name}`} className="flex min-w-0 items-center gap-3 rounded-lg py-1 pr-3 active:opacity-60">
-                    <Avatar src={conversation.partner_avatar} dials={conversation.partner_dials} className="size-11" />
+                    <Avatar src={conversation.partner_avatar} dials={conversation.partner_dials} name={conversation.partner_name} className="size-11" />
                     <h1 className="truncate text-2xl font-semibold">{name}</h1>
                 </button>
             </header>
@@ -244,8 +244,8 @@ function AboutPartner({ conversationId, name, onClose }: { conversationId: strin
                         {person.avatar_url
                             // eslint-disable-next-line @next/next/no-img-element
                             ? <img src={person.avatar_url} alt="" className="aspect-square w-full object-cover" />
-                            : <Pattern dials={person.sliders} className="w-full -scale-x-100" />}
-                        <Pattern dials={person.sliders} className="w-full" />
+                            : <Pattern dials={person.sliders} name={person.first_name} className="w-full -scale-x-100" />}
+                        <Pattern dials={person.sliders} name={person.first_name} className="w-full" />
                     </div>
                     <div className="px-7 pt-6">
                         <h2 className="text-[42px] leading-none font-medium">{person.first_name}{person.age ? `, ${person.age}` : ''}</h2>

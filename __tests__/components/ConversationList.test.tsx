@@ -106,6 +106,21 @@ describe('ConversationList', () => {
         expect(screen.getByText('You: see you there')).toBeInTheDocument()
     })
 
+    it('shows the time left, what they wrote and a dot when the chat closes unless you write', () => {
+        const at = new Date(Date.now() + 2 * 36e5).toISOString()
+        render(<ConversationList activeConversations={[{ ...mockActiveConversations[0], timer_expires_at: at, user_ids_who_messaged: ['them'], your_turn: true, last_message: 'hello you' }]} archivedConversations={[]} currentUserId="me" />)
+        expect(screen.getByText('2 hr left')).toBeInTheDocument()
+        expect(screen.getByText('hello you')).toBeInTheDocument()
+        expect(screen.getByLabelText('Your turn to write')).toBeInTheDocument()
+    })
+
+    it('shows no deadline and no dot when you are the one waiting', () => {
+        const at = new Date(Date.now() + 2 * 36e5).toISOString()
+        render(<ConversationList activeConversations={[{ ...mockActiveConversations[0], timer_expires_at: at, user_ids_who_messaged: ['me'], last_message: 'You: hi' }]} archivedConversations={[]} currentUserId="me" />)
+        expect(screen.queryByText(/left/)).toBeNull()
+        expect(screen.queryByLabelText('Your turn to write')).toBeNull()
+    })
+
     it('renders conversation links with correct hrefs', () => {
         render(
             <ConversationList

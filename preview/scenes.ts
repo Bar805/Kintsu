@@ -60,6 +60,7 @@ export const SCENES: { group: string; scenes: Scene[] }[] = [
         scene('home', 'Home, nothing yet', '/dashboard', () => join()),
         scene('many-chats', 'Home, with several chats', '/dashboard', () => join(
             noga(), chat('Tamar', 3, [['k', 'Alex, Tamar. One of you has never once arrived hungry and left hungry.']]),
+            chat('Eitan', 20.6, [['k', 'Alex, Eitan. Only one of you will enjoy the hour this starts.'], ['them', 'morning person here. be gentle']]),
             chat('Amit', 15, [['k', 'Alex, Amit. I give it four messages before somebody mentions a drummer.'], ['them', 'it’s always the drummer'], ['me', 'three messages. impressive']]),
             chat('Yoav', 18, [['k', 'Yoav, Alex. I’d like to be there when the two of you share one kitchen.'], ['me', 'do you salt the water or are you a monster'], ['them', 'like the sea. obviously']]),
             chat('Shira', 30, [['k', 'Alex, Shira. Somebody bring cake.'], ['me', 'hi Shira, I vote you']], { is_active: false }))),

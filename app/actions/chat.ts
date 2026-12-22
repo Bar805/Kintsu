@@ -7,6 +7,7 @@ import { ConversationWithDetails, Dials, Message, Participant } from '@/types/da
 import { after } from 'next/server'
 import { practicePartner, practiceReply } from '@/lib/practice'
 import { runHostWorkflow } from '@/lib/host-workflow'
+import { inOrder } from '@/lib/chat-order'
 
 export async function getConversations(): Promise<ConversationWithDetails[]> {
     const supabase = await createClient()
@@ -80,10 +81,13 @@ export async function getConversations(): Promise<ConversationWithDetails[]> {
         .limit(300)
     const latest = new Map<string, { content: string; sender_id: string; created_at: string }>()
     for (const m of recent || []) if (!latest.has(m.conversation_id)) latest.set(m.conversation_id, m)
+    const lastWriter = (conv: { id: string; participants: Participant[]; last_message_sender_id?: string | null }) =>
+        recent?.find(m => m.conversation_id === conv.id && conv.participants.some(p => p.user_id === m.sender_id))?.sender_id || conv.last_message_sender_id
 
     const conversationsWithDetails: ConversationWithDetails[] = conversations.map(conv => {
         const partner = conv.participants.find((p: Participant) => p.user_id !== user.id)
         const profile = partner ? profileMap.get(partner.user_id) : undefined
+        const writer = lastWriter(conv)
 
         return {
             id: conv.id,
@@ -100,11 +104,12 @@ export async function getConversations(): Promise<ConversationWithDetails[]> {
             partner_avatar: profile?.avatar_url || '',
             partner_dials: profile?.sliders || null,
             last_message: preview(latest.get(conv.id), user.id),
+            your_turn: Boolean(writer) && writer !== user.id,
+            last_activity: latest.get(conv.id)?.created_at || conv.created_at,
         }
     })
 
-    const lastActivity = (c: ConversationWithDetails) => latest.get(c.id)?.created_at || c.created_at
-    return conversationsWithDetails.sort((a, b) => lastActivity(b).localeCompare(lastActivity(a)))
+    return inOrder(conversationsWithDetails, user.id)
 }
 
 function preview(message: { content: string; sender_id: string } | undefined, me: string): string {

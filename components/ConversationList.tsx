@@ -5,7 +5,9 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import type { ConversationWithDetails } from '@/types/database'
 import { createClient } from '@/utils/supabase/client'
+import { mustWrite } from '@/lib/chat-order'
 import { Avatar } from './art'
+import { Deadline } from './ui'
 
 type Props = {
     activeConversations: ConversationWithDetails[]
@@ -26,17 +28,26 @@ export default function ConversationList({ activeConversations, archivedConversa
         return () => { supabase.removeChannel(channel) }
     }, [router, currentUserId])
 
-    const row = (chat: ConversationWithDetails, closed = false) => (
-        <li key={chat.id}>
+    const row = (chat: ConversationWithDetails, closed = false) => {
+        const closing = !closed && mustWrite(chat, currentUserId)
+        return <li key={chat.id}>
             <Link href={`/dashboard?conversationId=${chat.id}`} className={`flex items-center gap-4 border-b border-ink/20 py-3.5 active:opacity-60 ${closed ? 'opacity-75' : ''}`}>
-                <Avatar src={chat.partner_avatar} dials={chat.partner_dials} className="size-14" />
+                <Avatar src={chat.partner_avatar} dials={chat.partner_dials} name={chat.partner_name} className="size-14" />
                 <span className="min-w-0 flex-1">
                     <span className="block text-lg leading-tight font-semibold">{chat.partner_name || 'Someone'}</span>
-                    <span className="block truncate">{chat.last_message || 'Say hello'}</span>
+                    {(!closing || chat.your_turn) && <span className="block truncate">{chat.last_message || 'Say hello'}</span>}
+                    {closing && (
+                        <span className="mt-0.5 block font-medium text-orange">
+                            <Deadline at={chat.timer_expires_at!} onOver={() => router.refresh()}>
+                                {({ left, when }) => left ? `${left} left` : `${chat.your_turn ? 'Reply' : 'Say hello'} by ${when.replace('today at ', '').replace(/ at .*/, '')}`}
+                            </Deadline>
+                        </span>
+                    )}
                 </span>
+                {!closed && (closing || chat.your_turn) && <span className="size-3 shrink-0 rounded-full bg-orange" role="img" aria-label="Your turn to write" />}
             </Link>
         </li>
-    )
+    }
 
     if (!activeConversations.length && !archivedConversations.length) return null
     return (

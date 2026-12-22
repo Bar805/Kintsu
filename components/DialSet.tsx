@@ -9,10 +9,10 @@ import { C, Pattern } from './art'
 const COLORS: [string, string][] = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.orange], [C.ink, C.mustard], [C.orange, C.teal]]
 const PIXELS_FOR_FULL_TURN = 180
 
-export default function DialSet({ value, onChange }: { value: Dials; onChange: (d: Dials) => void }) {
+export default function DialSet({ name, value, onChange }: { name: string; value: Dials; onChange: (d: Dials) => void }) {
     return (
         <div className="dial-fit flex flex-col items-center gap-5">
-            <Pattern dials={value} className="block" label="Your pattern. It changes with your answers." />
+            <Pattern dials={value} name={name} className="block" label="Your pattern. It changes with your answers." />
             <div className="dial-set flex flex-wrap justify-center gap-x-[2.5%] gap-y-3">
                 {DIALS.map((dial, i) => (
                     <Dial key={dial.key} dial={dial} colors={COLORS[i]} value={value[dial.key]} onChange={v => onChange({ ...value, [dial.key]: v })} />

@@ -85,7 +85,7 @@ export default function Introduction({ initial, myDials }: { initial: Intro | nu
                                         <p className="text-lg font-medium text-teal">{person.first_name} {seeks}</p>
                                         <h1 className="mt-1 text-[46px] leading-none font-medium">{person.first_name}{person.age ? `, ${person.age}` : ''}</h1>
                                     </div>
-                                    <Avatar src={person.avatar_url} dials={person.sliders} className="size-20" />
+                                    <Avatar src={person.avatar_url} dials={person.sliders} name={person.first_name} className="size-20" />
                                 </div>
                                 <p className="mt-5 text-[22px] leading-[1.35]">{reason || 'I have a feeling you two would get on.'}</p>
                                 {person.ai_summary && <p className="mt-4 text-lg leading-snug">{person.ai_summary}</p>}

@@ -17,12 +17,14 @@ Bar's list of what must not disappear. Build on these. Before removing or changi
 - Ideas for a first message, and ideas for a reply on request. A tap puts one in the box to edit, with the cursor at the end, and the line above says so. It is never sent by itself (`app/api/suggestions`)
 - Kintsu as the third friend: when it speaks and how recent lines count against it (`TUNING-GUIDE.md`)
 - Kintsu comes back after a silence (`check-in.md`)
+- **The Conversations list on Home:** chats that close unless you write come first, soonest first, with the time left. Then the ones where it's your turn, with an orange dot. Then the rest, and "Ones that closed" at the bottom (`lib/chat-order.ts`). Bar chose this over a separate Chats tab, so nobody misses a message
 - Tap the name to see who you're talking to
 
 ## You
 - **The sign-up chat** (`story.md`, `introduction.md`): three questions, or four if needed. The introduction needs real details from different parts of someone's life, and what it's like to spend time with them. Each question goes to what is missing and assumes nothing they haven't said. The introduction never hands their own sentences back. Painful things are never passed on
 - The dials are neutral: the ring is always full, in two colors, and the dial sets the split. All five fit on one screen
 - Your name builds itself in tiles as you type, up to 17 letters, with the age always last (`NamePlate`)
+- A person's pattern gets its colors from their first name and its shapes from their dials, so people without a photo can be told apart in a list
 - Name, age (18+), gender, photo, what you're open to, five dials with a live pattern, up to five badges or your own, and an introduction Kintsu writes from a few questions
 
 ## Changed from the first version (April 2026)

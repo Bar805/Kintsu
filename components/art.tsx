@@ -19,11 +19,34 @@ function Rings({ x, y, r, colors, from, to }: { x: number; y: number; r: number;
     )
 }
 
+/** Colors for the four squares, a background and a shape each: rings, circle, half circle, bars. */
+const COATS = [
+    [C.paper, C.orange, C.teal, C.mustard, C.orange, C.paper, C.mustard, C.ink],
+    [C.ink, C.mustard, C.orange, C.paper, C.ink, C.tan, C.orange, C.ink],
+    [C.teal, C.paper, C.tan, C.teal, C.teal, C.mustard, C.tan, C.teal],
+    [C.mustard, C.orange, C.orange, C.mustard, C.mustard, C.paper, C.orange, C.paper],
+    [C.tan, C.teal, C.ink, C.tan, C.teal, C.tan, C.tan, C.ink],
+    [C.teal, C.mustard, C.mustard, C.ink, C.ink, C.mustard, C.mustard, C.teal],
+    [C.tan, C.ink, C.ink, C.paper, C.tan, C.orange, C.ink, C.paper],
+    [C.orange, C.tan, C.tan, C.orange, C.teal, C.paper, C.tan, C.teal],
+]
+
+function hashOf(name: string) {
+    let hash = 7
+    for (const ch of name.trim().toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+    return hash
+}
+
 /**
- * A person's own pattern, drawn from their five dials. Every setting has to look good:
+ * A person's own pattern. Their name picks the colors and which way up it sits, their five dials draw the shapes. Every setting has to look good:
  * nothing shrinks to a speck, so nobody is tempted to answer for looks.
  */
-export function Pattern({ dials, className, label }: { dials: Partial<Dials> | null | undefined; className?: string; label?: string }) {
+export function Pattern({ dials, name, className, label }: { dials: Partial<Dials> | null | undefined; name?: string | null; className?: string; label?: string }) {
+    let hash = hashOf(name || '')
+    hash = Math.imul(hash ^ (hash >>> 15), 0x2c1b3c79) >>> 0 // similar names shouldn't get similar colors
+    hash = (hash ^ (hash >>> 13)) >>> 0
+    const coat = name?.trim() ? COATS[hash % COATS.length] : COATS[0]
+    const turn = name?.trim() ? ((hash >>> 6) % 4) * 90 : 0
     const d = readDials(dials)
     const rings = 2 + Math.round(d.energy / 25)
     const ringWidth = 100 / (2 * rings)
@@ -37,25 +60,27 @@ export function Pattern({ dials, className, label }: { dials: Partial<Dials> | n
 
     return (
         <svg viewBox="0 0 200 200" className={className} {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}>
-            <rect width="100" height="100" fill={C.paper} />
-            <path d={ringPath} fill="none" stroke={C.orange} strokeWidth={ringWidth} />
-            <rect x="100" width="100" height="100" fill={C.teal} />
-            <circle cx="150" cy="50" r={24 + d.curiosity * 0.2} fill={C.mustard} />
-            <rect y="100" width="100" height="100" fill={C.mustard} />
-            <path d={barPath} stroke={C.ink} strokeWidth={barWidth} />
-            <rect x="100" y="100" width="100" height="100" fill={C.orange} />
-            <path d="M100,150 A50,50 0 0 1 200,150 Z" fill={C.paper} transform={`rotate(${Math.round(d.candor * 1.8)} 150 150)`} />
-            <circle cx="150" cy="150" r={15 + d.feeling * 0.15} fill={C.ink} />
+            <g transform={`rotate(${turn} 100 100)`}>
+                <rect width="100" height="100" fill={coat[0]} />
+                <path d={ringPath} fill="none" stroke={coat[1]} strokeWidth={ringWidth} />
+                <rect x="100" width="100" height="100" fill={coat[2]} />
+                <circle cx="150" cy="50" r={24 + d.curiosity * 0.2} fill={coat[3]} />
+                <rect y="100" width="100" height="100" fill={coat[6]} />
+                <path d={barPath} stroke={coat[7]} strokeWidth={barWidth} />
+                <rect x="100" y="100" width="100" height="100" fill={coat[4]} />
+                <path d="M100,150 A50,50 0 0 1 200,150 Z" fill={coat[5]} transform={`rotate(${Math.round(d.candor * 1.8)} 150 150)`} />
+                <circle cx="150" cy="150" r={15 + d.feeling * 0.15} fill={coat[4] === C.ink ? C.orange : C.ink} />
+            </g>
         </svg>
     )
 }
 
 /** A face if they added one, otherwise their pattern. */
-export function Avatar({ src, dials, className = 'size-12' }: { src?: string | null; dials?: Partial<Dials> | null; className?: string }) {
+export function Avatar({ src, dials, name, className = 'size-12' }: { src?: string | null; name?: string | null; dials?: Partial<Dials> | null; className?: string }) {
     return (
         <span className={`block shrink-0 overflow-hidden rounded-full ${className}`}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            {src ? <img src={src} alt="" className="size-full object-cover" /> : <Pattern dials={dials} className="size-full" />}
+            {src ? <img src={src} alt="" className="size-full object-cover" /> : <Pattern dials={dials} name={name} className="size-full" />}
         </span>
     )
 }
@@ -113,8 +138,7 @@ const PALETTES = [
 
 /** A small tile for a badge. The same word always gets the same tile. */
 export function Tile({ name, className }: { name: string; className?: string }) {
-    let hash = 7
-    for (const ch of name.trim().toLowerCase()) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0
+    const hash = hashOf(name)
     const [bg, a, b] = PALETTES[hash % PALETTES.length]
     const turn = ((hash >>> 5) % 4) * 90
     const shapes = [

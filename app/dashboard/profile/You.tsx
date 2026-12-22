@@ -123,7 +123,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
         dials: (
             <Screen header={header} bodyClass="dial-screen flex flex-col px-5" footer={<Button disabled={saving} onClick={() => save({ dials }, joining ? 'badges' : undefined)}>That’s me</Button>}>
                 <h1 className="mx-2 mt-2 mb-5 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">How are you, mostly?</h1>
-                <DialSet value={dials} onChange={setDials} />
+                <DialSet name={name} value={dials} onChange={setDials} />
             </Screen>
         ),
         badges: (
@@ -149,7 +149,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
                 <h1 className="mt-4 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">{summary || !joining ? 'How I’d introduce you' : 'Say it your way'}</h1>
                 <p className="mt-2 mb-5 text-lg leading-snug">{summary ? 'Change anything that doesn’t sound like you.' : 'Two sentences a good friend would say about you.'}</p>
                 <div className="overflow-hidden rounded-lg bg-white">
-                    <Strip dials={dials} badges={badges} />
+                    <Strip name={name} dials={dials} badges={badges} />
                     <textarea aria-label="Your introduction" value={summary} maxLength={600} rows={6} onChange={e => setSummary(e.target.value)}
                         className="block w-full resize-none bg-transparent p-5 text-[21px] leading-[1.4] outline-offset-[-3px]" />
                 </div>
@@ -173,10 +173,10 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
 }
 
 /** Someone's pattern and badges in one band. */
-function Strip({ dials, badges }: { dials: Parameters<typeof Pattern>[0]['dials']; badges: string[] }) {
+function Strip({ name, dials, badges }: { name: string; dials: Parameters<typeof Pattern>[0]['dials']; badges: string[] }) {
     return (
         <div className="grid grid-cols-6 bg-tan">
-            <Pattern dials={dials} className="w-full" />
+            <Pattern dials={dials} name={name} className="w-full" />
             {badges.map(b => <Tile key={b} name={b} className="w-full" />)}
         </div>
     )
@@ -197,8 +197,8 @@ function Overview({ profile, name, age, dials, badges, summary, photo, setPhoto,
             <div className="quiet-scroll min-h-0 flex-1 overflow-y-auto">
                 {photo
                     // eslint-disable-next-line @next/next/no-img-element
-                    ? <div className="grid grid-cols-2"><img src={photo} alt="" className="aspect-square w-full object-cover" /><Pattern dials={dials} className="w-full" /></div>
-                    : <div className="grid grid-cols-2 bg-teal"><Pattern dials={dials} className="w-full" /><Pattern dials={dials} className="w-full -scale-x-100" /></div>}
+                    ? <div className="grid grid-cols-2"><img src={photo} alt="" className="aspect-square w-full object-cover" /><Pattern dials={dials} name={name} className="w-full" /></div>
+                    : <div className="grid grid-cols-2 bg-teal"><Pattern dials={dials} name={name} className="w-full" /><Pattern dials={dials} name={name} className="w-full -scale-x-100" /></div>}
                 <div className="px-7 pt-6 pb-8">
                     <h1 className="text-[42px] leading-none font-medium">{name}, {age}</h1>
                     <div className="mt-1 -ml-3 flex"><PhotoButton userId={profile.id} hasPhoto={Boolean(photo)} onChange={setPhoto} /></div>

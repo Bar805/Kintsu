@@ -72,4 +72,7 @@ export interface ConversationWithDetails extends Conversation {
   partner_avatar?: string;
   partner_dials?: Partial<Dials> | null;
   last_message?: string;
+  /** The other person wrote last. Kintsu's lines don't count. */
+  your_turn?: boolean;
+  last_activity?: string;
 }

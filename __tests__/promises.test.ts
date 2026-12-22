@@ -93,6 +93,25 @@ describe('the 24 hours', () => {
     })
 })
 
+describe('the list of chats', () => {
+    it('puts chats about to close first, then your turn, then the rest', async () => {
+        const row = (id: string, extra = {}) => ({ id, created_at: inHours(-90), is_active: true, timer_expires_at: null, user_ids_who_messaged: ['alex', 'maya'], interested_user_ids: [], ...extra })
+        const said = (c: string, who: string, h: number) => ({ id: `${c}${h}`, conversation_id: c, sender_id: who, content: 'hi', created_at: inHours(h) })
+        together()
+        Object.assign(state.tables, {
+            conversations: [
+                row('waiting-for-them', { timer_expires_at: inHours(1), user_ids_who_messaged: ['alex'] }), row('i-wrote-last'), row('they-wrote-last'),
+                row('closes-tomorrow', { timer_expires_at: inHours(20), user_ids_who_messaged: [] }), row('closes-soon', { timer_expires_at: inHours(2), user_ids_who_messaged: ['maya'] }),
+            ],
+            messages: [said('waiting-for-them', 'alex', -23), said('i-wrote-last', 'alex', -1), said('they-wrote-last', 'maya', -9), said('they-wrote-last', HOST, -2), said('closes-tomorrow', HOST, -4), said('closes-soon', 'maya', -22)],
+        })
+        state.tables.participants = state.tables.conversations.flatMap(c => ['alex', 'maya'].map(user_id => ({ conversation_id: c.id, user_id })))
+        const list = await as('alex', getConversations)
+        expect(list.map(c => c.id)).toEqual(['closes-soon', 'closes-tomorrow', 'they-wrote-last', 'i-wrote-last', 'waiting-for-them'])
+        expect(list.filter(c => c.your_turn).map(c => c.id)).toEqual(['closes-soon', 'they-wrote-last'])
+    })
+})
+
 describe('writing', () => {
     it('saves when every message was sent, and lets Kintsu look afterwards without anyone waiting', async () => {
         together()
