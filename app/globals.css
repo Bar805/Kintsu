@@ -68,6 +68,47 @@ textarea:focus-visible {
     outline-offset: 2px;
 }
 
+/* All five dials always fit on one screen: the pattern above them gives up its space first */
+.dial-fit {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.dial-fit>svg {
+    flex: 1 1 0;
+    width: 100%;
+    min-height: 56px;
+    max-height: 190px;
+}
+
+.dial-set {
+    flex-shrink: 0;
+}
+
+@media (max-height: 720px) {
+    .dial-screen>h1 {
+        margin-top: 4px;
+        margin-bottom: 8px;
+        font-size: 28px;
+    }
+
+    .dial-fit {
+        gap: 10px;
+    }
+
+    .dial-set {
+        row-gap: 6px;
+    }
+
+    .dial-set .dial {
+        width: 64px;
+    }
+
+    .dial-set .dial+span {
+        line-height: 1.2;
+    }
+}
+
 @keyframes turn {
     to {
         transform: rotate(360deg);

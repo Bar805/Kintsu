@@ -121,7 +121,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
             </Screen>
         ),
         dials: (
-            <Screen header={header} bodyClass="px-5" footer={<Button disabled={saving} onClick={() => save({ dials }, joining ? 'badges' : undefined)}>That’s me</Button>}>
+            <Screen header={header} bodyClass="dial-screen flex flex-col px-5" footer={<Button disabled={saving} onClick={() => save({ dials }, joining ? 'badges' : undefined)}>That’s me</Button>}>
                 <h1 className="mx-2 mt-2 mb-5 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">How are you, mostly?</h1>
                 <DialSet value={dials} onChange={setDials} />
             </Screen>

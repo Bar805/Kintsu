@@ -23,10 +23,10 @@ const db = {
 let mood = 'normal'
 const ai = async ({ output_config, system }) => {
     if (mood === 'down') return 503
-    if (!output_config.format) return { plain: 'Noa can talk about bread for an hour and has done it at a wedding.' }
     const wants = output_config.format.schema.properties
     const fields = Object.keys(wants)
     if (fields.includes('enough')) return { reply: system.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
+    if (fields.includes('introduction')) return { introduction: 'Noa can talk about bread for an hour and has done it at a wedding.' }
     if (fields.includes('question')) return { question: 'Bread is a good answer. Who gets the first slice?' }
     if (fields.includes('candidate')) return { candidate: 1, matchReason: 'You both cook to unwind, and you both take it a little too seriously.', introMessage: 'Alex, Maya, you both take food seriously.' }
     if (fields.includes('text')) return { text: 'depends, who is cooking' }
@@ -303,6 +303,9 @@ try {
         }
         await alex.goto(`${APP}/dashboard/profile`)
         await alex.click('text=How you are')
+        await alex.getByText('How are you, mostly?').waitFor()
+        await alex.waitForTimeout(400)
+        assert(await alex.evaluate(() => { const e = document.querySelector('.dial-screen'); return e.scrollHeight <= e.clientHeight }), 'the dials need scrolling')
         await shot(alex, '17-small-dials')
         await alex.click('role=button[name="Cancel"]')
         await alex.click('text=What friends say')

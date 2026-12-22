@@ -5,7 +5,7 @@ import type { Dials } from '@/types/database'
 
 export const DIALS: { key: keyof Dials; label: string; words: [string, string, string]; forAI: [string, string] }[] = [
     { key: 'energy', label: 'Energy', words: ['Quiet evenings', 'A bit of both', 'Full rooms'], forAI: ['prefers quiet company, recharges alone', 'gets energy from people'] },
-    { key: 'curiosity', label: 'Curiosity', words: ['Loves the familiar', 'A bit of both', 'Always something new'], forAI: ['likes the familiar', 'seeks out new things'] },
+    { key: 'curiosity', label: 'Curiosity', words: ['Loves the familiar', 'A bit of both', 'Loves what’s new'], forAI: ['likes the familiar', 'seeks out new things'] },
     { key: 'structure', label: 'Structure', words: ['Sees what happens', 'Loosely planned', 'Has a plan'], forAI: ['spontaneous', 'likes a plan'] },
     { key: 'candor', label: 'Candor', words: ['Gentle', 'Kind but clear', 'Says it straight'], forAI: ['gentle, avoids friction', 'direct, says what they think'] },
     { key: 'feeling', label: 'Feeling', words: ['Steady', 'Feels most things', 'Feels everything'], forAI: ['steady and calm', 'feels things deeply'] },

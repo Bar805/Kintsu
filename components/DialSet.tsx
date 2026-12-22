@@ -5,16 +5,17 @@ import type { Dials } from '@/types/database'
 import { DIALS, zoneOf } from '@/lib/profile-options'
 import { C, Pattern } from './art'
 
-const COLORS = [C.orange, C.teal, C.mustard, C.ink, C.orange]
+/** Two colors each. The ring is always full and the dial sets the split, so neither end looks like zero. */
+const COLORS: [string, string][] = [[C.orange, C.teal], [C.teal, C.mustard], [C.mustard, C.orange], [C.ink, C.mustard], [C.orange, C.teal]]
 const PIXELS_FOR_FULL_TURN = 180
 
 export default function DialSet({ value, onChange }: { value: Dials; onChange: (d: Dials) => void }) {
     return (
-        <div className="flex flex-col items-center gap-6">
-            <Pattern dials={value} className="w-[46%] max-w-[190px]" label="Your pattern. It changes with your answers." />
-            <div className="flex flex-wrap justify-center gap-x-[2.5%] gap-y-3">
+        <div className="dial-fit flex flex-col items-center gap-5">
+            <Pattern dials={value} className="block" label="Your pattern. It changes with your answers." />
+            <div className="dial-set flex flex-wrap justify-center gap-x-[2.5%] gap-y-3">
                 {DIALS.map((dial, i) => (
-                    <Dial key={dial.key} dial={dial} color={COLORS[i]} value={value[dial.key]} onChange={v => onChange({ ...value, [dial.key]: v })} />
+                    <Dial key={dial.key} dial={dial} colors={COLORS[i]} value={value[dial.key]} onChange={v => onChange({ ...value, [dial.key]: v })} />
                 ))}
             </div>
         </div>
@@ -26,7 +27,7 @@ export default function DialSet({ value, onChange }: { value: Dials; onChange: (
  * It moves with the finger instead of jumping to it, and keeps going when the finger slides off.
  * A real range input sits inside for keyboards and screen readers.
  */
-function Dial({ dial: { label, words }, color, value, onChange }: { dial: (typeof DIALS)[number]; color: string; value: number; onChange: (v: number) => void }) {
+function Dial({ dial: { label, words }, colors, value, onChange }: { dial: (typeof DIALS)[number]; colors: [string, string]; value: number; onChange: (v: number) => void }) {
     const drag = useRef<{ x: number; y: number; from: number } | null>(null)
     const [held, setHeld] = useState(false)
     const word = words[zoneOf(value)]
@@ -63,9 +64,11 @@ function Dial({ dial: { label, words }, color, value, onChange }: { dial: (typeo
                 />
                 <svg viewBox="0 0 76 76" className="size-full rounded-full" aria-hidden="true">
                     <g fill="none" strokeWidth="5" transform="rotate(135 38 38)">
-                        <circle cx="38" cy="38" r="34" stroke={C.ink} strokeOpacity=".18" pathLength={100} strokeDasharray="75 25" />
-                        <circle cx="38" cy="38" r="34" stroke={color} pathLength={100} strokeDasharray={`${value * 0.75} 100`} />
+                        <circle cx="38" cy="38" r="34" stroke={colors[1]} pathLength={100} strokeDasharray="75 25" />
+                        <circle cx="38" cy="38" r="34" stroke={colors[0]} pathLength={100} strokeDasharray={`${value * 0.75} 100`} />
                     </g>
+                    {/* The middle */}
+                    <rect x="36.75" y="1" width="2.5" height="6" fill={C.paper} />
                     <g transform={`rotate(${value * 2.7 - 135} 38 38)`}>
                         <circle cx="38" cy="38" r="26" fill={C.ink} />
                         <rect x="36" y="15" width="4" height="13" rx="2" fill={C.paper} />

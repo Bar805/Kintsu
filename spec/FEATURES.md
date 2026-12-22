@@ -20,6 +20,8 @@ Bar's list of what must not disappear. Build on these. Before removing or changi
 - Tap the name to see who you're talking to
 
 ## You
+- **Kintsu's second sign-up question** (`story.md`): the introduction needs one real detail and what it's like to spend time with them. The question goes to whichever is missing. Painful things are never passed on
+- The dials are neutral: the ring is always full, in two colors, and the dial sets the split. All five fit on one screen
 - Your name builds itself in tiles as you type, up to 17 letters, with the age always last (`NamePlate`)
 - Name, age (18+), gender, photo, what you're open to, five dials with a live pattern, up to five badges or your own, and an introduction Kintsu writes from two questions
 

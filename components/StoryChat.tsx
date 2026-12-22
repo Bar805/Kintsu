@@ -22,7 +22,7 @@ export default function StoryChat({ header, onSkip, onDone }: { header: React.Re
         setAnswers(said)
         setDraft('')
         try {
-            const next = await continueStory(said)
+            const next = await continueStory(said, questions)
             if (next.question) setQuestions(q => [...q, next.question!])
             else onDone(said, next.summary || '')
         } catch {
