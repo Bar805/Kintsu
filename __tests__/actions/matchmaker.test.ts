@@ -51,14 +51,12 @@ describe('the interview', () => {
         expect((await chatWithMatchmaker('hi', 'r')).reply).toBe('Tell me more?')
     })
 
-    it.each([['garbage', ['not json', 'not json', 'not json']], ['an outage', [503, 503, 503, 503, 503, 503, 503, 503, 503]]])('carries on by itself through %s, and still starts the search', async (_, replies) => {
-        setup([person('alex')], null, ...replies)
-        const first = await chatWithMatchmaker('someone funny', undefined, 'friend')
-        expect(first.reply).toContain('relax around')
-        expect((await chatWithMatchmaker('calm people', first.requestId)).reply).toContain('rule someone out')
-        expect((await chatWithMatchmaker('smokers', first.requestId)).readyToSearch).toBe(true)
-        expect(saved().conversation_history).toHaveLength(6)
-        expect(state.background).toHaveLength(1)
+    it.each([['garbage', ['not json']], ['backstage text', [{ reply: '{{topic}}', enough: false }, { reply: '{{topic}}', enough: false }]], ['an outage', [503, 503, 503]]])('says so on %s, and never makes up a question', async (_, replies) => {
+        setup([person('alex')], { status: 'chatting' }, ...replies)
+        const result = await chatWithMatchmaker('hi', 'r')
+        expect(result).toMatchObject({ failed: true, reply: '', readyToSearch: false })
+        expect(saved().conversation_history).toEqual([])
+        expect(state.background).toHaveLength(0)
     })
 
     it('does not wait for a model that hangs', async () => {

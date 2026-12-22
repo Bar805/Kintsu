@@ -60,5 +60,5 @@ The spec directory contains documentation for the project's workflow, data model
 - Prompt files may only contain `{{UPPERCASE}}` placeholders that the code fills in. A test enforces this.
 - `lib/practice.ts` holds practice people for testing alone. They run only in development and only on accounts marked `(practice)`. Never answer for a real account.
 - `npm run sim` has bots talk while the real host listens (real AI, no database) and writes a report to `test conversations/`. Run it before and after changing the host's prompts or dials.
-- Pass `fast: true` to Gemini only for replies someone is waiting on: it races several models and gives up after 10 seconds, so every caller needs a ready-made fallback. Matching and the host's judgement use the stronger model.
+- Pass `fast: true` to Gemini only for replies someone is waiting on: it races several models and gives up after 10 seconds, so every caller must handle failure. In the matchmaking interview, say honestly that the AI isn't responding. Never fill in with a stock question: matching depends on real answers. Matching and the host's judgement use the stronger model.
 - `message_memory` is no longer written or read. The table can stay.

@@ -85,6 +85,8 @@ describe('when the host may speak', () => {
         expect(isHostsTurn(chat.slice(0, 4), 4)).toBe('no')
         expect(isHostsTurn([msg('1', 'alex'), msg('2', 'alex'), msg('3', 'alex'), msg('4', 'alex')], 4)).toBe('no')
         expect(isHostsTurn([msg('1', 'host'), msg('2', 'alex', 'Kintsu, help')], 4)).toBe('asked')
+        expect(isHostsTurn([msg('1', 'host'), msg('2', 'alex', 'what should we do kintsu')], 4)).toBe('asked')
+        expect(isHostsTurn([msg('1', 'host'), msg('2', 'alex', 'Kintsu has good intuition')], 4)).toBe('maybe')
         expect(isHostsTurn([msg('1', 'host'), msg('2', 'alex', 'a trio of tacos')], 4)).toBe('no')
     })
 

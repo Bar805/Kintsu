@@ -170,17 +170,21 @@ try {
     })
 
     const box = page => page.locator('textarea').last()
-    await step('the interview carries on by itself when the AI is down', async () => {
+    await step('when the AI is down, the interview says so and keeps the message', async () => {
         await alex.click('role=button[name=/^A friend/]')
         mood = 'down'
         await say(alex, 'someone funny')
-        await alex.getByText('What sort of person do you relax around?').waitFor()
+        await alex.getByText('Still trying').waitFor()
+        await alex.getByText('I can’t answer right now').waitFor({ timeout: 30000 })
+        await alex.getByText('someone funny', { exact: true }).waitFor()
+        await shot(alex, '09-trouble')
         mood = 'normal'
+        await alex.click('text=Try again')
+        await alex.getByText('What makes you laugh?').waitFor()
+        assert.equal(await alex.getByText('someone funny', { exact: true }).count(), 1)
     })
 
     await step('an unfinished interview is still there after leaving', async () => {
-        await say(alex, 'dry humour')
-        await alex.getByText('What makes you laugh?').waitFor()
         await shot(alex, '09-interview')
         await alex.reload()
         await alex.click('text=We were in the middle of something')
@@ -189,6 +193,8 @@ try {
     })
 
     await step('the interview ends by itself and finds a match', async () => {
+        await say(alex, 'dry humour')
+        await alex.getByText('What makes you laugh?').nth(1).waitFor()
         await say(alex, 'and cooks')
         await alex.getByText('I will be in touch').waitFor()
         await alex.click('button:has-text("Sounds good")')

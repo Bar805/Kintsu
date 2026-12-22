@@ -44,7 +44,11 @@ export const messagesSinceHost = (messages: ChatMessage[]) => {
 export function isHostsTurn(messages: ChatMessage[], minMessagesBetween: number): 'no' | 'maybe' | 'asked' {
     const last = messages.at(-1)
     if (!last || last.is_ai_generated) return 'no'
-    if (/\bkintsu\b/i.test(last.content)) return 'asked'
+    if (/\bkintsu\b/i.test(last.content)) {
+        // Talking to Kintsu gets an answer. Talking about it ("Kintsu has good taste") only earns a look.
+        const toKintsu = /\bkintsu\s*[,:]|\bkintsu\W*$/i.test(last.content) || last.content.includes('?')
+        return toKintsu ? 'asked' : 'maybe'
+    }
     const people = new Set(messages.filter(m => !m.is_ai_generated).map(m => m.sender_id))
     if (people.size < 2) return 'no'
     return messagesSinceHost(messages) >= minMessagesBetween ? 'maybe' : 'no'

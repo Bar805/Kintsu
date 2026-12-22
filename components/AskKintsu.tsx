@@ -154,33 +154,48 @@ function Interview({ intent, resume, needsPreference, onClose }: { intent: Inten
     const [requestId, setRequestId] = useState(resume?.id)
     const [draft, setDraft] = useState('')
     const [thinking, setThinking] = useState(false)
+    const [trouble, setTrouble] = useState<'retrying' | 'stopped' | null>(null)
+    const closed = useRef(false)
+    useEffect(() => { closed.current = false; return () => { closed.current = true } }, [])
     const [done, setDone] = useState(false)
     const [askWho, setAskWho] = useState(needsPreference)
     const end = useRef<HTMLDivElement>(null)
 
-    useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [lines, thinking, done])
+    useEffect(() => { end.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [lines, thinking, done, trouble])
 
-    const send = async () => {
+    const send = () => {
         const text = draft.trim()
-        if (!text || thinking || done) return
+        if (!text || trouble || thinking || done) return
         setDraft('')
         setLines(l => [...l, { role: 'user', content: text }])
+        deliver(text)
+    }
+
+    // Their message stays on screen the whole time. If the AI doesn't answer, try again by itself, and say so.
+    const deliver = async (text: string) => {
         setThinking(true)
-        // If anything goes wrong, give the words back so they can just be sent again
-        const giveBack = (why: string) => { setLines(l => l.slice(0, -1)); setDraft(text); toast(why) }
-        try {
-            const result = await chatWithMatchmaker(text, requestId, intent ?? undefined)
-            setRequestId(result.requestId)
-            if (result.failed) giveBack(result.reply)
-            else {
+        setTrouble(null)
+        let id = requestId
+        for (const pause of [0, 2000, 5000]) {
+            if (pause) {
+                setTrouble('retrying')
+                await new Promise(r => setTimeout(r, pause))
+            }
+            if (closed.current) return // they left. Don't finish the conversation behind their back
+            try {
+                const result = await chatWithMatchmaker(text, id, intent ?? undefined)
+                id = result.requestId
+                setRequestId(id)
+                if (result.failed) continue
                 setLines(l => [...l, { role: 'model', content: result.reply }])
                 setDone(result.readyToSearch)
-            }
-        } catch {
-            giveBack('That didn’t go through. Please send it again.')
-        } finally {
-            setThinking(false)
+                setTrouble(null)
+                setThinking(false)
+                return
+            } catch { /* no connection, or the server is down: same treatment */ }
         }
+        setTrouble('stopped')
+        setThinking(false)
     }
 
     return (
@@ -196,7 +211,7 @@ function Interview({ intent, resume, needsPreference, onClose }: { intent: Inten
                 footer={done
                     ? <Button onClick={onClose}>Sounds good</Button>
                     : askWho ? null
-                        : <Composer value={draft} onChange={setDraft} onSend={send} busy={thinking} placeholder="Tell Kintsu" autoFocus />}
+                        : <Composer value={draft} onChange={setDraft} onSend={send} busy={thinking || trouble === 'stopped'} placeholder="Tell Kintsu" autoFocus />}
             >
                 <div className="mt-auto flex flex-col gap-4 px-5 pt-6 pb-3">
                     {askWho ? (
@@ -214,6 +229,13 @@ function Interview({ intent, resume, needsPreference, onClose }: { intent: Inten
                             <HostLine>{intent ? INTENTS[intent].question : 'Who are you looking to meet?'}</HostLine>
                             {lines.map((m, i) => (m.role === 'user' ? <Bubble key={i} mine>{m.content}</Bubble> : <HostLine key={i}>{m.content}</HostLine>))}
                             {thinking && <HostThinking />}
+                            {trouble === 'retrying' && <p role="status" className="leading-snug">The AI is slow to answer right now. Still trying, no need to resend.</p>}
+                            {trouble === 'stopped' && (
+                                <div role="alert" className="rounded-lg border-2 border-ink/35 px-5 pt-4 pb-1">
+                                    <p className="leading-snug">I can’t answer right now. The AI behind me isn’t responding. It’s not something you wrote.</p>
+                                    <TextButton className="-ml-3 underline decoration-2 underline-offset-4" onClick={() => deliver(lines.at(-1)!.content)}>Try again</TextButton>
+                                </div>
+                            )}
                         </>
                     )}
                     <div ref={end} />
