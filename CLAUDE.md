@@ -23,7 +23,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ### AI Integration
 
 - The AI is retried twice when it is busy (429 or 5xx), never for a bad key or missing credit
-- JSON response format enforced via `responseMimeType: "application/json"`
+- Every JSON answer is held to a schema (`askAIJson`)
 - Console logging prefixed with `[ai]`, `[suggestions]`, `[matchmaker]`, `[cognitive]`
 
 ### Environment Variables (.env.local)
@@ -36,7 +36,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ### Theme Colors
 
-cream (#F9F8F4), sand (#E8E6DF), rust (#D95D39), teal (#2B6B6E), mustard (#F0C419), charcoal (#2D2D2D)
+In `app/globals.css`. The first version's cream, sand, rust and charcoal are gone
 
 ### Spec Programming
 
@@ -65,5 +65,8 @@ The spec directory contains documentation for the project's workflow, data model
 - `message_memory` is no longer written or read. The table can stay.
 
 ## Before you change or remove something
+- `__tests__/promises.test.ts` holds the rules people rely on: the 24 hours, the secret "I would", who may answer, no second introduction to someone who passed. Run `npm run test:run` before every commit. If one fails, fix the app, not the test. Changing a promise is Bar's decision.
+- Add a test for every new rule, and break the code once to see the test fail.
+- Files in `spec/` with a "From the first version" note describe April 2026. Don't rebuild from them.
 - `spec/FEATURES.md` lists what the app does. Read it first, build on what exists, and never drop a feature silently: tell Bar in plain words what changes, and update the list.
 - `node preview/build.mjs <folder>` builds one page with the real screens and logic, a made-up database and the viewer's own Claude account as the AI. Bar clicks through it and comments. His comments there are answered on the page itself, sometimes with an edit: before publishing a new build, read the comments and the live page, and bring any edit into the app first. A new screen or state gets a scene in `preview/scenes.ts`.

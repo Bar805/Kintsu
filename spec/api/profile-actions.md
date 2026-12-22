@@ -1,3 +1,5 @@
+> **From the first version (April 2026).** Parts of this have changed since. `spec/FEATURES.md` says what the app does now, and `__tests__/promises.test.ts` holds the rules that must stay true. Where they differ, they win.
+
 # Profile Actions
 
 ## Purpose

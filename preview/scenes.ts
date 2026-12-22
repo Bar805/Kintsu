@@ -58,6 +58,11 @@ export const SCENES: { group: string; scenes: Scene[] }[] = [
     ] },
     { group: 'Being introduced', scenes: [
         scene('home', 'Home, nothing yet', '/dashboard', () => join()),
+        scene('many-chats', 'Home, with several chats', '/dashboard', () => join(
+            noga(), chat('Tamar', 3, [['k', 'Alex, Tamar. One of you has never once arrived hungry and left hungry.']]),
+            chat('Amit', 15, [['k', 'Alex, Amit. I give it four messages before somebody mentions a drummer.'], ['them', 'it’s always the drummer'], ['me', 'three messages. impressive']]),
+            chat('Yoav', 18, [['k', 'Yoav, Alex. I’d like to be there when the two of you share one kitchen.'], ['me', 'do you salt the water or are you a monster'], ['them', 'like the sea. obviously']]),
+            chat('Shira', 30, [['k', 'Alex, Shira. Somebody bring cake.'], ['me', 'hi Shira, I vote you']], { is_active: false }))),
         scene('asked-someone', 'Kintsu asked someone', '/dashboard', () => join(noga(), request({ requester_id: ME, status: 'pending_approval', matched_user_id: id('Tamar') }))),
         scene('nobody-found', 'Nobody fits', '/dashboard', () => join(noga(), request({ requester_id: ME, status: 'no_candidates' }))),
         scene('someone-asks', 'Someone wants to meet you', '/dashboard', () => join(noga(), request({ requester_id: id('Yoav'), status: 'pending_approval', matched_user_id: ME, match_reason: 'You’d both rather have four people at a table than forty in a room, and you’d both be the one cooking.', intro_message: 'Yoav, Alex. I’d like to be there when the two of you share one kitchen.' }))),
