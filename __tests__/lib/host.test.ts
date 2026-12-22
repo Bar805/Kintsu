@@ -6,7 +6,7 @@ const state = vi.hoisted(() => ({ db: null as any }))
 vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
 
 import { cleanHostMessage } from '@/lib/host-voice'
-import { maySpeak, worthALook, runHostWorkflow } from '@/lib/host-workflow'
+import { describeBalance, maySpeak, worthALook, runHostWorkflow } from '@/lib/host-workflow'
 import { COGNITIVE_CONFIG } from '@/lib/cognitive-config'
 import { askAI } from '@/lib/ai'
 import { describeProfile, interestsOf } from '@/lib/profile-context'
@@ -37,6 +37,7 @@ function setup(messages: any[], ...replies: any[]) {
 beforeEach(() => {
     process.env.ANTHROPIC_API_KEY = 'k'
     process.env.AI_RETRY_MS = '0'
+    process.env.HOST_WRITER = 'cheap'
     process.env.NEXT_PUBLIC_TRIO_USER_ID = 'host'
     COGNITIVE_CONFIG.SETTLE_MS = 0
     vi.spyOn(console, 'warn').mockImplementation(() => { })
@@ -72,7 +73,7 @@ describe('what the host is allowed to say', () => {
     })
 
     it('has no unfilled {{placeholders}} in the prompt that writes messages', async () => {
-        expect(await loadPrompt('host.md', { PROFILES: 'b', MESSAGES: 'c', NOTE: '' })).not.toContain('{{')
+        expect(await loadPrompt('host.md', { PROFILES: 'b', MESSAGES: 'c', NOTE: '', FACTS: '' })).not.toContain('{{')
         for (const file of fs.readdirSync('prompts/cognitive-workflow')) {
             const holes = fs.readFileSync(`prompts/cognitive-workflow/${file}`, 'utf8').match(/\{\{.*?\}\}/g) || []
             holes.forEach(h => expect(h).toMatch(/^\{\{[A-Z_]+\}\}$/))
@@ -119,16 +120,27 @@ describe('when the host may speak', () => {
         expect(state.db.tables.trio_thoughts).toMatchObject([{ category: 'small_talk', was_selected: true }])
     })
 
-    it('asks the better writer only when it is about to speak', async () => {
-        process.env.HOST_WRITER = 'better'
-        const quiet = setup(chat, says('planning', 5))
-        await runHostWorkflow('c', '5')
-        expect(quiet.ai.prompts).toHaveLength(1)
-        const { ai, posted } = setup(chat, says('small_talk', 4, 'Meh.'), says('small_talk', 4, 'Better.'))
-        await runHostWorkflow('c', '5')
+    it('only calls the writer when there is something to say, and a cold reader has the last word', async () => {
         delete process.env.HOST_WRITER
-        expect(ai.prompts.map(p => JSON.parse(p).model)).toEqual(['claude-haiku-5-5', 'claude-sonnet-5-6'])
-        expect(posted()).toEqual(['Better.'])
+        const good = { parts: [], problem: '', ok: true }, bad = { parts: [], problem: 'Means nothing', ok: false }
+        const run = async (...replies: any[]) => {
+            const { ai, posted } = setup(chat, ...replies)
+            await runHostWorkflow('c', '5')
+            return { posted: posted(), models: ai.prompts.map(p => JSON.parse(p).model.split('-')[1]), prompts: ai.prompts }
+        }
+        expect((await run(says('planning', 5))).models).toEqual(['haiku'])
+        expect(await run(says('small_talk', 4, 'Meh.'), says('small_talk', 4, 'Better.'), good)).toMatchObject({ posted: ['Better.'], models: ['haiku', 'sonnet', 'sonnet'] })
+        const second = await run(says('small_talk', 4), says('small_talk', 4, 'You two have food.'), bad, says('small_talk', 4, 'Better.'), good)
+        expect(second.posted).toEqual(['Better.'])
+        expect(second.prompts[3]).toContain('Means nothing')
+        expect((await run(says('small_talk', 4), says('small_talk', 4, 'A.'), bad, says('small_talk', 4, 'B.'), bad)).posted).toEqual([])
+        process.env.HOST_WRITER = 'cheap'
+    })
+
+    it('counts who is carrying the chat', () => {
+        const names = new Map([['alex', 'Alex'], ['maya', 'Maya']])
+        expect(describeBalance([msg('1', 'host'), msg('2', 'alex', 'how are you? and where?'), msg('3', 'maya', 'fine')], names))
+            .toBe('Alex: 1 messages, about 5 words each, 2 questions asked.\nMaya: 1 messages, about 1 words each, 0 questions asked.')
     })
 
     it('stays quiet when they are planning', async () => {

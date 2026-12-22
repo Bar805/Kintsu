@@ -11,6 +11,7 @@ import { createMemoryDb } from '../__tests__/mocks/memory-db'
  *   npm run sim              every situation once
  *   SIM_ROUNDS=3 npm run sim every situation three times
  *   SIM_ONLY=dry npm run sim only situations with "dry" in the name
+ *   SIM_INTROS=1 npm run sim  only the introductions
  *   SIM_MOMENTS=1 npm run sim single moments instead, each answered once (see moments.ts)
  */
 dotenv.config({ path: '.env.local', quiet: true })
@@ -22,13 +23,14 @@ vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
 
 import { getCognitiveConfig } from '@/lib/cognitive-config'
 import { askAIJson } from '@/lib/ai'
-import { runHostWorkflow } from '@/lib/host-workflow'
+import { readCold, runHostWorkflow, writeOut } from '@/lib/host-workflow'
 import { findMatch } from '@/lib/find-match'
 import { INTENTS } from '@/lib/profile-options'
 import { PRACTICE_PEOPLE } from '@/lib/practice'
 import { describeProfile } from '@/lib/profile-context'
 import { report, type Conversation } from './report'
-import { MOMENT_TESTS, type MomentTest } from './moments'
+import { MOMENT_TESTS, TAUGHT_MOMENTS, type MomentTest } from './moments'
+import { UNSEEN, VERDICTS } from './verdicts'
 import { SCENARIOS, sceneFor, type Scenario } from './scenarios'
 
 const ROUNDS = Number(process.env.SIM_ROUNDS || 1)
@@ -47,7 +49,7 @@ if (bridge) {
     globalThis.fetch = (async (_url: any, init: any) => {
         const body = JSON.parse(init.body)
         const id = ++calls
-        const role = turn
+        const role = turn === 'host' && body.model.includes('sonnet') ? 'writer' : turn
         const at = path.join(bridge, `${role}-${String(id).padStart(3, '0')}`)
         fs.writeFileSync(`${at}.tmp`, JSON.stringify({ id, system: body.system, prompt: body.messages[0].content, schema: body.output_config.format?.schema }))
         fs.renameSync(`${at}.tmp`, `${at}.ask`)
@@ -109,6 +111,8 @@ ${speech(messages, nameOf, me.id)}
 ${mine ? `Your own message is the last one. ${other.first_name} hasn't answered yet.` : ''}
 Write ${me.first_name}'s next text, and only ${me.first_name}'s. Rules:
 - Text like people really do on apps: one thought, often under ten words, lowercase is fine. Don't answer every point. Not every text has a question.
+- You're an ordinary person, not a comedian. Most texts are plain, some are a bit clumsy. No clever comebacks in a row, no neat summaries of what the other one said.
+- You start as strangers do: hi, a small question, a bit careful. It warms up only if it does.
 - You don't list your hobbies. Things about you come up only when they fit.
 - If Kintsu said something, react only if a real person would. Being unimpressed is fine. If it made you curious, go with it.
 - Say goodbye at most once. When the chat is over for you, or you have nothing to say, leave the text empty.`,
@@ -152,6 +156,34 @@ it('conversations', async () => {
     console.warn = () => { }
 
     const only = (process.env.SIM_ONLY || '').toLowerCase()
+    if (process.env.SIM_INTROS) {
+        for (const s of SCENARIOS) {
+            const { intro, reason } = await introduce(s.people.map((n, i) => ({ id: `p${i}`, ...PRACTICE_PEOPLE[n] })))
+            say(`Asked: ${reason}\nIntro: ${intro}\n`)
+        }
+        if (bridge) fs.writeFileSync(path.join(bridge, 'finished'), '')
+        return
+    }
+    if (process.env.SIM_VERDICTS) {
+        const rows = []
+        for (const [name, set] of [['lines Bar judged', VERDICTS], ['unseen lines', UNSEEN]] as const) {
+        let agreed = 0
+        for (const v of set) {
+            const test = [...TAUGHT_MOMENTS, ...MOMENT_TESTS].find(m => m.name === v.moment)!
+            const people = test.people.map((n, i) => ({ id: `p${i}`, ...PRACTICE_PEOPLE[n] }))
+            const lines = test.lines.map(([who, content], i) => ({ id: `m${i}`, sender_id: `p${who}`, is_ai_generated: who === 'k', content }))
+            const check = await readCold(people.map(p => describeProfile(p as any)).join('\n\n'), writeOut(lines, new Map(people.map(p => [p.id, p.first_name]))), v.line)
+            if (check.ok === v.good) agreed++
+            rows.push({ ...v, check })
+            say(`${check.ok === v.good ? 'same ' : 'DIFFERENT'} | should be ${v.good ? 'good' : 'bad'} | ${v.line.slice(0, 70)} | ${check.problem}`)
+        }
+        say(`== Agrees on ${agreed} of ${set.length} ${name}\n`)
+        }
+        fs.mkdirSync(FOLDER, { recursive: true })
+        fs.writeFileSync(path.join(FOLDER, 'verdicts.json'), JSON.stringify(rows, null, 1))
+        if (bridge) fs.writeFileSync(path.join(bridge, 'finished'), '')
+        return
+    }
     const all: readonly { name: string }[] = process.env.SIM_MOMENTS ? MOMENT_TESTS : SCENARIOS
     const list = all.filter(s => !only || only.split('|').some(o => s.name.toLowerCase().includes(o)))
     fs.mkdirSync(FOLDER, { recursive: true })

@@ -1,5 +1,5 @@
 import { getAdminClient } from './supabase-admin'
-import { askAIJson } from './ai'
+import { BETTER_WRITER, askAIJson } from './ai'
 import { cleanHostMessage } from './host-voice'
 import { CHARACTER } from './kintsu-character'
 import { MIN_AGE, couldMeet, intentOf } from './profile-options'
@@ -31,9 +31,10 @@ candidate: the number of your choice, or 0.
 matchReason: one or two sentences to the person you chose, saying why they'd enjoy meeting the asker. Speak to them as "you".
 For example: "You both cook to unwind, and you'd both rather talk until two than go out until two."
 Specific and true, based only on the two profiles. Never reveal anything the asker told you in private. Calm, not salesy.
-introMessage: the first thing in their chat, once both say yes. Speak to both by name. Two short sentences at most.
-Understated, like a friend who has a feeling about this and won't oversell it. No list of what they have in common, no question, no instructions.
-Every pair gets a different one, so don't reuse these: "I had a feeling you two would get on." "I'll be over here, trying not to stare." "The hard part is the first message, and I just did it for you." 
+introMessage: the first thing in their chat, once both say yes. Speak to both by name. One or two short sentences.
+Understated, like a friend who has a feeling about this and won't oversell it. Don't present them: no jobs, hobbies or bios. They should find those out from each other.
+If you hint at something, leave it a mystery ("Dana, Omer. One of you owes me a story about a goat."). No instructions, and no promise to leave.
+Every pair gets a different one, so don't reuse these: "I had a feeling you two would get on." "The hard part is the first message, and I just did it for you."
 `
 
 /** Picks the best person for a request. Runs in the background after the interview. */
@@ -88,6 +89,8 @@ export async function findMatch(requestId: string, onlyPerson?: string): Promise
         const choose = () => askAIJson<{ candidate: number; matchReason: string; introMessage: string }>({
             prompt: MATCH_PROMPT.replace(/\{(REQUESTER|CONVERSATION|CANDIDATES|KIND)\}/g, (_, key) => fill[key]),
             logPrefix: '[matchmaker]',
+            // Who meets whom, and the first words they read, deserve the better model. It is one question per search.
+            model: process.env.HOST_WRITER === 'cheap' ? undefined : BETTER_WRITER,
             schema: {
                 type: 'object',
                 properties: { candidate: { type: 'integer' }, matchReason: { type: 'string' }, introMessage: { type: 'string' } },

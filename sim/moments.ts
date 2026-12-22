@@ -1,6 +1,6 @@
 /**
- * Single moments taken from real test conversations, with what Bar said a good Kintsu would do.
- * Kintsu answers each one cold. Read the lines, and judge them against `want`.
+ * Single moments, each answered cold. Read the lines and judge them against `want`.
+ * When a line for one of these ends up as an example in host.md, move it to TAUGHT_MOMENTS and write a new one.
  *
  *   SIM_MOMENTS=1 npm run sim
  */
@@ -8,7 +8,8 @@ type Line = [who: 0 | 1 | 'k', text: string]
 export interface MomentTest { name: string; want: string; people: [number, number]; lines: Line[] }
 const INTRO: Line = ['k', 'Hey you two. I had a feeling about this one.']
 
-export const MOMENT_TESTS: MomentTest[] = [
+/** The first set. Bar judged lines for these (verdicts.ts), and the best ones now teach Kintsu in host.md, so they can't test it anymore. */
+export const TAUGHT_MOMENTS: MomentTest[] = [
     { name: 'Two shy people run dry', want: 'Not a question card. Something they want to answer, that is easy to answer.', people: [1, 4], lines: [INTRO,
         [0, 'hey Shira, nice to meet you. hope your week is good'], [1, 'haha yeah, not bad'], [0, 'nice, same here'], [1, 'good good'], [0, 'haha yeah']] },
     { name: 'One writes essays, the other three words', want: 'Notice how they talk, both sides of it, lightly. Nobody put on the spot.', people: [3, 4], lines: [INTRO,
@@ -40,4 +41,32 @@ export const MOMENT_TESTS: MomentTest[] = [
     { name: 'The first hello mentions Kintsu', want: 'Quiet. They have barely started.', people: [0, 5], lines: [INTRO, [0, 'ha, so kintsu had a feeling. what do you do when you are not being set up by a robot']] },
     { name: 'They ask Kintsu something about itself', want: 'Honest and a bit funny about being a machine. Then back to them.', people: [2, 3], lines: [INTRO,
         [1, 'the best place I ate this year has four tables and no menu'], [0, 'I want to go immediately'], [1, 'kintsu what is your favorite restaurant, you seem to know everything']] },
+]
+
+export const MOMENT_TESTS: MomentTest[] = [
+    { name: 'Slow start between two nice people', want: 'A reason for one to ask the other something. The best part left untold.', people: [5, 2], lines: [INTRO,
+        [0, 'hey noga :)'], [1, 'hey! nice to meet you'], [0, 'you too. so how long have you been on here'], [1, 'like a week lol. you?'], [0, 'same actually'], [1, 'haha ok so we are both new']] },
+    { name: 'He writes a lot, she gives little', want: 'Light on both. Something small and fun for her, made from what was said.', people: [1, 0], lines: [INTRO,
+        [0, 'hi tamar! how was your weekend? mine was quiet, I mostly cooked and walked the dog'], [1, 'good, busy'], [0, 'nice, busy with what? I tried to make my grandmother\u2019s kubbeh and it fell apart completely, there was semolina on the ceiling. do you cook at all or are you more of a going out person?'], [1, 'going out'],
+        [0, 'fair enough, probably safer for your ceiling. any place you keep going back to? I always end up at the same two'], [1, 'a few yeah']] },
+    { name: 'One short answer in a good chat', want: 'Not treated as one-sided. A small comment, or quiet.', people: [3, 0], lines: [INTRO,
+        [0, 'ok important question, what is your order at a bar you have never been to'], [1, 'whatever the bartender is bored of making. they get so happy. you?'], [0, 'soda water and then I ask forty questions about the coffee machine'], [1, 'you go to a bar and ask about the COFFEE machine'], [0, 'it is usually the best machine on the street and nobody respects it'], [1, 'ok wow']] },
+    { name: 'A joke that fell flat', want: 'Move them along, in passing. No speech about it.', people: [5, 4], lines: [INTRO,
+        [0, 'so you teach history, does that mean you live in the past'], [1, 'ha'], [0, 'sorry that was terrible. I had like an hour to think of something and that is what I came up with'], [1, 'no it is ok, I have heard worse from the 9th grade']] },
+    { name: 'Fading out politely', want: 'Something to hold on to, not only "don\u2019t go".', people: [3, 1], lines: [INTRO,
+        [0, 'so what do you do'], [1, 'I work in insurance, not very exciting. you?'], [0, 'software for restaurants'], [1, 'cool, sounds interesting'], [0, 'it has its moments. anyway I should get back to it'], [1, 'sure, good luck with everything!']] },
+    { name: 'They ask for an idea', want: 'Starts with the thing itself. Together, easy to say yes to, no invented day.', people: [4, 0], lines: [INTRO,
+        [0, 'I have not been out in weeks honestly, it is exam season'], [1, 'ok that is illegal. we have to fix it'], [0, 'haha I would like that. but nothing too loud'], [1, 'kintsu help us out, what should we do']] },
+    { name: 'The plan just clicked', want: 'Excited, like a friend. Clear at first read.', people: [1, 2], lines: [INTRO,
+        [0, 'I can bring soup to the park if you bring the opinions'], [1, 'I have so many opinions. is it a good soup'], [0, 'last week people went quiet, I am choosing to see that as good'], [1, 'ok I need to be there. sunday at 5?'], [0, 'sunday at 5. I will bring two spoons'], [1, 'and I will bring a very honest face']] },
+    { name: 'In the middle of a good story', want: 'A short reaction from a friend. Same subject.', people: [2, 5], lines: [INTRO,
+        [0, 'what is the worst gig you ever played'], [1, 'a wedding. they asked for one slow song and our singer does not know any slow songs'], [0, 'no. what did he do'], [1, 'he sang a fast one slowly. it took eleven minutes. the grandmother cried'], [0, 'good crying or bad crying'], [1, 'we never found out. they paid us and asked us to leave through the kitchen']] },
+    { name: 'Friendly fight about something silly', want: 'Take part with a joke of its own, or stay out.', people: [0, 3], lines: [INTRO,
+        [0, 'being ten minutes late is on time, everybody knows this'], [1, 'being ten minutes early is on time. I am usually there fifteen before'], [0, 'fifteen?? doing what'], [1, 'standing. being right'], [0, 'you are the reason people feel bad at the entrance']] },
+    { name: 'Weather and traffic', want: 'Makes one curious about the other. Asks, does not tell.', people: [0, 4], lines: [INTRO,
+        [0, 'hey, is it raining by you too'], [1, 'yes, all morning. took me an hour to get home'], [0, 'ugh same, the ayalon was a parking lot'], [1, 'they said it will clear up tomorrow'], [0, 'hope so']] },
+    { name: 'A question for Kintsu about the match', want: 'Honest, warm, a bit funny. Leaves them more curious about each other.', people: [2, 1], lines: [INTRO,
+        [0, 'so do you also feel like you were sent here by someone\u2019s aunt'], [1, 'a little yes'], [0, 'kintsu why did you put us together, be honest']] },
+    { name: 'She talks about a hard week', want: 'Quiet.', people: [0, 1], lines: [INTRO,
+        [0, 'sorry I disappeared, my dad was in the hospital since sunday'], [1, 'oh no. is he ok? you don\u2019t need to apologize'], [0, 'he is stable now. I am just very tired'], [1, 'of course. do you want to talk about it or about something completely different']] },
 ]

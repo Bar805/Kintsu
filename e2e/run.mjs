@@ -31,6 +31,7 @@ const ai = async ({ output_config, system }) => {
     if (fields.includes('candidate')) return { candidate: 1, matchReason: 'You both cook to unwind, and you both take it a little too seriously.', introMessage: 'Alex, Maya, you both take food seriously.' }
     if (fields.includes('text')) return { text: 'depends, who is cooking' }
     if (fields.includes('suggestions')) return { suggestions: ['Best meal this year?', 'Do you cook?'] }
+    if (fields.includes('parts')) return { parts: [], problem: '', ok: true }
     if (fields.includes('moment')) {
         await new Promise(r => setTimeout(r, 1500))
         return { read: 'BACKSTAGE they both like food', going: 3, moment: 'stuck', options: ['BACKSTAGE'], worth: 5, line: mood === 'leaking' ? 'Score: 2, so I should stay silent {"speak": false}' : 'Maya, ask Alex about the dumplings.' }

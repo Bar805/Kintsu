@@ -10,8 +10,10 @@ import { TRIO_CONFIG } from './trio-config'
  * Decides whether the host should add something to a chat, and what.
  *
  *   1. Free checks: is it even the host's turn?
- *   2. One question to the AI: what is happening, and what would you say?
+ *   2. The usual model reads the room: what is happening, and is there something to say?
  *   3. The code decides if that is enough to speak. In some moments it never is.
+ *   4. A better writer writes the line.
+ *   5. Someone who hasn't seen the reasoning reads the line cold. If it makes no sense, it is written again once, or not sent.
  *
  * Runs after the sender's message is delivered, so nobody waits for it.
  */
@@ -64,6 +66,42 @@ const DECISION = {
 }
 interface Decision { read: string; going: number; moment: Moment; options: string[]; line: string; worth: number }
 
+/** Counted, not guessed, so the AI doesn't call a chat one-sided over one short answer. */
+export function describeBalance(messages: ChatMessage[], names: Map<string, string>): string {
+    const recent = messages.filter(m => !m.is_ai_generated).slice(-12)
+    return [...names].map(([id, name]) => {
+        const said = recent.filter(m => m.sender_id === id)
+        const words = said.reduce((n, m) => n + m.content.trim().split(/\s+/).length, 0)
+        const questions = said.reduce((n, m) => n + (m.content.match(/[?؟]/g) || []).length, 0)
+        return `${name}: ${said.length} messages, about ${said.length ? Math.round(words / said.length) : 0} words each, ${questions} questions asked.`
+    }).join('\n')
+}
+
+const CHECK = {
+    type: 'object',
+    properties: {
+        parts: { type: 'array', items: { type: 'object', properties: { piece: { type: 'string' }, says: { type: 'string' }, fits: { type: 'string' } }, required: ['piece', 'says', 'fits'] } },
+        problem: { type: 'string' },
+        ok: { type: 'boolean' },
+    },
+    required: ['parts', 'problem', 'ok'],
+}
+
+/**
+ * Reads a line the way the two people will, without knowing what the writer meant.
+ * It looks for sense, never for particular words: every piece has to say something and fit the chat.
+ */
+export async function readCold(people: string, chat: string, line: string) {
+    return askAIJson<{ parts: { piece: string; says: string; fits: string }[]; problem: string; ok: boolean }>({
+        prompt: await loadPrompt('check.md', { PROFILES: people, MESSAGES: chat, LINE: line }),
+        schema: CHECK, model: BETTER_WRITER, logPrefix: '[host, checking]',
+    })
+}
+
+export const writeOut = (messages: ChatMessage[], names: Map<string, string>) => messages
+    .map((m, i) => `${i + 1}. ${m.is_ai_generated ? 'Kintsu' : names.get(m.sender_id) || 'Someone'}: ${m.content.replace(/\[MEETUP_PLACES\][\s\S]*/, '(suggested places)')}`)
+    .join('\n')
+
 export async function runHostWorkflow(conversationId: string, messageId: string): Promise<void> {
     try {
         await hostWorkflow(conversationId, messageId)
@@ -102,17 +140,17 @@ async function hostWorkflow(conversationId: string, messageId: string) {
     if (profiles.length < 2) return
 
     const names = new Map(profiles.map(p => [p.id, p.first_name || 'Someone']))
-    const transcript = messages.slice(-config.CONTEXT_MESSAGES)
-        .map((m, i) => `${i + 1}. ${m.is_ai_generated ? 'Kintsu' : names.get(m.sender_id) || 'Someone'}: ${m.content.replace(/\[MEETUP_PLACES\][\s\S]*/, '(suggested places)')}`)
-        .join('\n')
+    const transcript = writeOut(messages.slice(-config.CONTEXT_MESSAGES), names)
 
     // ── 2. What is happening, and what would you say? ──
     const lastLine = messages.filter(m => m.is_ai_generated).at(-1)?.content.trim()
+    const people = profiles.map(describeProfile).join('\n\n')
     const question = {
         systemPrompt: TRIO_CONFIG.SYSTEM_PROMPT,
         prompt: await loadPrompt('host.md', {
-            PROFILES: profiles.map(describeProfile).join('\n\n'),
+            PROFILES: people,
             MESSAGES: transcript,
+            FACTS: `Lately:\n${describeBalance(messages, names)}\nToday is ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}.`,
             NOTE: lastLine?.endsWith('?') ? 'The last thing you said was a question. This time, don\'t ask one.' : '',
         }),
         schema: DECISION,
@@ -125,10 +163,24 @@ async function hostWorkflow(conversationId: string, messageId: string) {
     const grade = () => Math.min(5, Math.max(1, Number(decision.worth) || 1))
     const enough = () => maySpeak(config.SPEAKS, decision.moment, grade(), messages, (spoken || []).map(t => t.category))
     let speak = enough()
-    if (speak && process.env.HOST_WRITER === 'better') {
-        // The usual model looks at every message. The expensive one is only asked when there is something to say.
-        decision = await askAIJson<Decision>({ ...question, model: BETTER_WRITER, logPrefix: '[host, better writer]' })
-        speak = enough()
+
+    // ── 4 and 5. Write it well, then read it cold ──
+    // The usual model looks at every message. The expensive one is only asked when there is something to say.
+    const rejected: string[] = []
+    if (speak && process.env.HOST_WRITER !== 'cheap') {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            decision = await askAIJson<Decision>({
+                ...question,
+                prompt: question.prompt + rejected.map(why => `\n\nYou already tried this and it didn't work: ${why}. Write something different.`).join(''),
+                model: BETTER_WRITER, logPrefix: '[host, writing]',
+            })
+            speak = enough() && Boolean(cleanHostMessage(decision.line))
+            if (!speak) break
+            const check = await readCold(people, transcript, decision.line)
+            if (check.ok) break
+            rejected.push(`"${decision.line}" (${check.problem})`)
+            speak = false
+        }
     }
     const worth = grade()
     const thoughtId = crypto.randomUUID()
@@ -143,7 +195,7 @@ async function hostWorkflow(conversationId: string, messageId: string) {
         content: decision.line || '(nothing)',
         motivation_score: worth,
         base_score: worth,
-        evaluation_reasoning: `Going ${decision.going} of 5. ${decision.read}\nAlso considered: ${(decision.options || []).join(' / ')}`,
+        evaluation_reasoning: `Going ${decision.going} of 5. ${decision.read}\nAlso considered: ${(decision.options || []).join(' / ')}${rejected.length ? `\nRejected: ${rejected.join(' ')}` : ''}`,
         was_selected: false,
     }])
     if (logError) throw logError
