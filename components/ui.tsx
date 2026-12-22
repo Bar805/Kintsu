@@ -80,16 +80,19 @@ export function Bubble({ mine, children }: { mine?: boolean; children: React.Rea
     )
 }
 
-export function Composer({ value, onChange, onSend, placeholder, busy, autoFocus, children }: {
+export function Composer({ box: outside, value, onChange, onSend, placeholder, busy, autoFocus, children }: {
+    /** For moving the cursor there */
+    box?: React.RefObject<HTMLTextAreaElement | null>
     value: string; onChange: (v: string) => void; onSend: () => void; placeholder: string; busy?: boolean; autoFocus?: boolean; children?: React.ReactNode
 }) {
-    const box = useRef<HTMLTextAreaElement>(null)
+    const own = useRef<HTMLTextAreaElement>(null)
+    const box = outside ?? own
     useEffect(() => {
         const el = box.current
         if (!el) return
         el.style.height = 'auto'
         el.style.height = `${Math.min(el.scrollHeight, 132)}px`
-    }, [value])
+    }, [value, box])
 
     return (
         <form

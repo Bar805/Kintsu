@@ -5,7 +5,7 @@
  *   SIM_STORIES=1 npm run sim
  */
 export const STORIES: { person: number; said: string; life: string }[] = [
-    { person: 0, said: 'Philosophy, movies and politics, in one way or another', life: 'You once argued for three hours about whether a hot dog is a sandwich and lost to your sister. You rewatch the same heist film every winter.' },
+    { person: 0, said: 'Philosophy, movies and politics, in one way or another', life: 'You never argue: when people disagree you just change the subject. You rewatch the same heist film every winter and water your neighbor’s plants.' },
     { person: 1, said: 'food', life: 'You make soup on Fridays. Once you put cinnamon in it by mistake and now people ask for it.' },
     { person: 4, said: 'idk really, I am bad at these questions', life: 'You bake for your students before exams. On Tuesdays you walk home the long way because of one particular balcony with a parrot.' },
     { person: 5, said: 'why bands break up. I have read like six books about it and I still think it is always the drummer', life: 'Your own drummer keeps threatening to leave. You all eat in the parking lot after rehearsal.' },

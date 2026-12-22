@@ -98,10 +98,12 @@ export async function updateAvatar(avatarUrl: string): Promise<Result> {
 // ─── The short chat in sign-up ───────────────────────────────────────────────
 
 // The whole introduction rests on these two answers, and it happens once per person: worth the better writer
+/** Kintsu asks at least three questions, and a fourth only if it needs one. */
+const FEWEST_ANSWERS = 3
 const STORY_WRITER = process.env.HOST_WRITER === 'cheap' ? undefined : BETTER_WRITER
 
 /**
- * One answer in: a follow-up question comes back. Two answers in: an introduction.
+ * Each answer brings the next question, and after three or four an introduction.
  * If the AI is unavailable, the follow-up falls back to a fixed question and the
  * introduction comes back empty for the person to write. Sign-up never gets stuck.
  */
@@ -116,33 +118,41 @@ export async function continueStory(answers: string[], questions: string[] = [])
     // The saved story and introduction are left out: this is a fresh start.
     const person = describeProfile({ ...((data || {}) as unknown as ProfileForAI), id: user.id, ai_summary: null, prompt_answer: null })
 
+    const chat = asked.map((q, i) => `You asked: "${q}"\nThey said: "${said[i]}"`).join('\n\n')
+
     if (said.length < STORY_QUESTIONS.length) {
+        const mustAsk = said.length < FEWEST_ANSWERS
         try {
-            const { question } = await askAIJson<{ gave: string; missing: string; question: string }>({
+            const { question, enough } = await askAIJson<{ gave: string; missing: string; enough: boolean; question: string }>({
                 fast: true, model: STORY_WRITER,
                 logPrefix: '[profile]',
-                schema: { type: 'object', properties: { gave: { type: 'string' }, missing: { type: 'string' }, question: { type: 'string' } }, required: ['gave', 'missing', 'question'] },
-                prompt: await loadPrompt('story.md', { CHARACTER, PERSON: person, ASKED: STORY_QUESTIONS[0], SAID: said[0] }),
+                schema: {
+                    type: 'object',
+                    properties: { gave: { type: 'string' }, missing: { type: 'string' }, enough: { type: 'boolean' }, question: { type: 'string' } },
+                    required: ['gave', 'missing', 'enough', 'question'],
+                },
+                prompt: await loadPrompt('story.md', {
+                    CHARACTER, PERSON: person, CHAT: chat,
+                    LEFT: mustAsk
+                        ? 'You are not done yet. Set enough to false and ask another question.'
+                        : 'You may ask one last question, but only if you need it. If you already have two good details from different parts of their life and a sense of their company, set enough to true and leave the question empty.',
+                }),
             })
-            return { question: cleanHostMessage(question, 240) ?? STORY_QUESTIONS[1] }
+            if (mustAsk || enough !== true) return { question: cleanHostMessage(question, 240) ?? STORY_QUESTIONS[said.length] }
         } catch {
-            return { question: STORY_QUESTIONS[1] }
+            return { question: STORY_QUESTIONS[said.length] }
         }
     }
 
     try {
-        const { introduction } = await askAIJson<{ introduction: string }>({
+        const { introduction } = await askAIJson<{ learned: string; chosen: string; introduction: string }>({
             model: STORY_WRITER, logPrefix: '[profile]',
-            schema: { type: 'object', properties: { introduction: { type: 'string' } }, required: ['introduction'] },
-            prompt: `Write how a good friend would introduce this person to someone new.
-
-${person}
-${asked.map((q, i) => `You asked: "${q}"\nThey said: "${said[i]}"`).join('\n')}
-
-Two sentences, three at most. Third person, using their first name once. Warm, specific, a little dry.
-Lead with the most interesting real detail. Don't list traits, don't use clichés, and don't invent anything.
-Strangers will read this. If they told you something painful, such as a loss or an illness, leave it out completely and introduce them by the rest.
-If no gender is given, use their name or "they".`,
+            schema: {
+                type: 'object',
+                properties: { learned: { type: 'string' }, chosen: { type: 'string' }, introduction: { type: 'string' } },
+                required: ['learned', 'chosen', 'introduction'],
+            },
+            prompt: await loadPrompt('introduction.md', { PERSON: person, CHAT: chat }),
         })
         return { summary: cleanHostMessage(introduction, 600) ?? '' }
     } catch {

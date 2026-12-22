@@ -120,7 +120,10 @@ export const GENDERS = [['Female', 'Woman'], ['Male', 'Man'], ['Non-binary', 'No
 
 export const STORY_QUESTIONS = [
     'What could you talk about for an hour without noticing the time?',
+    // The rest are only for when the AI can't be reached
     'And what does a really good Saturday look like?',
+    'What small thing makes an ordinary week better for you?',
+    'Last one. What would you happily show someone, or get them to try?',
 ] as const
 
 export const isProfileComplete = (p?: { first_name?: string | null; age?: number | null; gender?: string | null; identity_chips?: string[] | null } | null) =>

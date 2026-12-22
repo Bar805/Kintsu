@@ -27,7 +27,13 @@ Two people have just been matched and their chat is empty. Generate exactly 2 op
 Rules:
 - Each message should be 5-15 words
 - Sound natural and conversational, like a real first message — not formal
-- Draw on any shared interests or profile details if available
+- Pick ONE detail from the other person's profile and ask about it or react to it. Never bundle several interests into one line
+- Profile badges are short labels, not things the person said or chose. Never call them "picks", "taste" or "choices", and never claim to know which films, places or books they like
+- Every message must make literal sense read aloud by a stranger: a thing can't "sound like" a day, a mood or a person unless that is plainly what you mean
+- Make it easy and tempting to answer: a small, specific question, or a light tease they'd want to reply to. No bare compliments
+- Don't invent facts about either person
+- Good, for someone with the badge Museums: "Museums: do you read every sign, or walk straight to the gift shop?" Learn from how it works, don't copy it
+- Before answering, reread each message. If a friend would ask "what does that mean?", write a plainer one
 - One can be playful/curious, the other more warm/genuine
 `
 
@@ -41,6 +47,7 @@ Rules:
 - Mirror the user's own texting style based on their previous messages (casual/formal, short/long, emoji usage, punctuation style, etc.)
 - If the user has few prior messages, default to natural and conversational
 - One can be playful/fun, the other more genuine/sincere
+- Each suggestion must make plain, literal sense and be easy to answer. If a friend would ask "what does that mean?", write a plainer one
 - Don't repeat what was already said
 `
 

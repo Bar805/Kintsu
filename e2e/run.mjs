@@ -21,13 +21,16 @@ const db = {
 
 // The stand-in AI. `mood` lets a step make it misbehave.
 let mood = 'normal'
-const ai = async ({ output_config, system }) => {
+const ai = async ({ output_config, system, messages }) => {
     if (mood === 'down') return 503
     const wants = output_config.format.schema.properties
     const fields = Object.keys(wants)
-    if (fields.includes('enough')) return { reply: system.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
+    if (fields.includes('reply')) return { reply: system.includes('last reply') ? 'Someone funny who cooks. I will be in touch.' : 'What makes you laugh?', enough: false }
     if (fields.includes('introduction')) return { introduction: 'Noa can talk about bread for an hour and has done it at a wedding.' }
-    if (fields.includes('question')) return { question: 'Bread is a good answer. Who gets the first slice?' }
+    if (fields.includes('question')) {
+        const answers = messages[0].content.split('They said: "').length - 1
+        return { enough: answers >= 3, question: ['', 'Bread is a good answer. Who gets the first slice?', 'She has good taste. What do you do while it rises?', ''][answers] }
+    }
     if (fields.includes('candidate')) return { candidate: 1, matchReason: 'You both cook to unwind, and you both take it a little too seriously.', introMessage: 'Alex, Maya, you both take food seriously.' }
     if (fields.includes('text')) return { text: 'depends, who is cooking' }
     if (fields.includes('suggestions')) return { suggestions: ['Best meal this year?', 'Do you cook?'] }
@@ -143,6 +146,8 @@ try {
         await page.getByText('Who gets the first slice?').waitFor()
         await shot(page, '06-story')
         await say(page, 'My grandmother')
+        await page.getByText('while it rises').waitFor()
+        await say(page, 'Sweep the floor')
         await page.getByText('How I’d introduce you').waitFor()
         await shot(page, '07-intro')
         await page.click('button:has-text("Start meeting people")')
@@ -222,6 +227,13 @@ try {
         await maya.click('button:has-text("Meet Alex")')
         await maya.getByText('you both take food seriously').waitFor()
         await maya.getByText('Best meal this year?').waitFor() // ideas for how to start
+        const sentBefore = people().length
+        await maya.click('button:has-text("Best meal this year?")')
+        assert.deepEqual(await maya.evaluate(() => { const b = document.activeElement; return [b.tagName, b.value, b.selectionStart] }), ['TEXTAREA', 'Best meal this year?', 20])
+        await maya.keyboard.type(' Mine was soup')
+        assert.equal(await maya.locator('textarea').inputValue(), 'Best meal this year? Mine was soup')
+        assert.equal(people().length, sentBefore) // a tap never sends
+        await maya.fill('textarea', '')
         await shot(maya, '13-new-conversation')
         assert.equal(db.conversations.length, 1)
     })

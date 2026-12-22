@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { AnimatePresence, motion } from 'framer-motion'
@@ -33,6 +34,7 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
     const [isActive, setIsActive] = useState(conversation.is_active)
     const [meetupSuggested, setMeetupSuggested] = useState(conversation.meetup_suggested)
     const [showPartner, setShowPartner] = useState(false)
+    const box = useRef<HTMLTextAreaElement>(null)
     const end = useRef<HTMLDivElement>(null)
     const first = useRef(true)
 
@@ -115,6 +117,13 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
         }
     }
 
+    // Goes in the box, ready to change, with the cursor after it. Never sent by itself.
+    const takeIdea = (idea: string) => {
+        flushSync(() => { setDraft(idea); setIdeas([]) })
+        box.current?.focus()
+        box.current?.setSelectionRange(idea.length, idea.length)
+    }
+
     const answer = async () => {
         if (savingAnswer) return
         setSavingAnswer(true)
@@ -172,10 +181,10 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
                 <div className="shrink-0 bg-shade px-5 pt-3 pb-[max(16px,env(safe-area-inset-bottom))]">
                     {(ideas.length > 0 || (nobodyWrote && loadingIdeas)) && (
                         <div className="mb-3">
-                            <p className="mb-1.5 font-medium">{nobodyWrote ? 'Not sure how to start?' : 'You could say'}</p>
+                            <p className="mb-1.5 font-medium">{nobodyWrote ? 'Not sure how to start? Tap one, then make it yours.' : 'Tap one to edit it'}</p>
                             <div className="flex flex-col gap-1.5">
                                 {ideas.length ? ideas.map(idea => (
-                                    <button key={idea} type="button" onClick={() => { setDraft(idea); setIdeas([]) }} className="min-h-12 rounded-lg bg-paper px-4 py-2.5 text-left leading-snug active:opacity-60">{idea}</button>
+                                    <button key={idea} type="button" onClick={() => takeIdea(idea)} className="min-h-12 rounded-lg bg-paper px-4 py-2.5 text-left leading-snug active:opacity-60">{idea}</button>
                                 )) : [0, 1].map(i => <span key={i} className="h-12 rounded-lg bg-paper opacity-60" />)}
                             </div>
                         </div>
@@ -199,7 +208,7 @@ export default function ChatWindow({ conversation, initialMessages, currentUserI
                         </div>
                     )}
 
-                    <Composer value={draft} onChange={setDraft} onSend={send} placeholder={`Write to ${name}`}>
+                    <Composer box={box} value={draft} onChange={setDraft} onSend={send} placeholder={`Write to ${name}`}>
                         {!nobodyWrote && (
                             <button type="button" disabled={loadingIdeas} onClick={() => getIdeas(true)} aria-label="Give me an idea" title="Give me an idea"
                                 className={`size-12 shrink-0 overflow-hidden rounded-lg active:scale-95 ${loadingIdeas ? 'waiting' : ''}`}>

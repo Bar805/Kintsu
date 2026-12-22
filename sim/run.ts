@@ -13,6 +13,7 @@ import { createMemoryDb } from '../__tests__/mocks/memory-db'
  *   SIM_ONLY=dry npm run sim only situations with "dry" in the name
  *   SIM_SILENCES=1 npm run sim chats that went quiet: does it come back? (see silences.ts)
  *   SIM_STORIES=1 npm run sim  sign-up: Kintsu's second question, and the introduction it writes (see stories.ts)
+ *   SIM_OPENERS=1 npm run sim  the ideas for a first message
  *   SIM_INTROS=1 npm run sim  only the introductions
  *   SIM_MOMENTS=1 npm run sim single moments instead, each answered once (see moments.ts)
  */
@@ -30,7 +31,8 @@ import { getCognitiveConfig } from '@/lib/cognitive-config'
 import { askAIJson } from '@/lib/ai'
 import { readCold, runCheckIn, runHostWorkflow, writeOut } from '@/lib/host-workflow'
 import { findMatch } from '@/lib/find-match'
-import { INTENTS } from '@/lib/profile-options'
+import { INTENTS, STORY_QUESTIONS } from '@/lib/profile-options'
+import { GET as suggestions } from '@/app/api/suggestions/route'
 import { PRACTICE_PEOPLE } from '@/lib/practice'
 import { describeProfile } from '@/lib/profile-context'
 import { report, type Conversation } from './report'
@@ -167,16 +169,31 @@ it('conversations', async () => {
         for (const s of STORIES.filter(s => !only || s.said.toLowerCase().includes(only))) {
             const me = { id: 'p0', ...PRACTICE_PEOPLE[s.person], ai_summary: null }
             state.db = createMemoryDb({ profiles: [me] })
-            turn = 'host'
-            const { question = '' } = await continueStory([s.said])
-            turn = 'first'
-            const { text } = await askAIJson<{ text: string }>({
-                fast: true, logPrefix: '[bot]', schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
-                prompt: `You are ${me.first_name}, joining an app on your phone. It asked what you could talk about for an hour, and you said: "${s.said}"\nSomething true about you: ${s.life}\nNow it asks: "${question}"\nAnswer like an ordinary person typing on a phone: one or two plain sentences. Use what is true about you only if the question leads there. If the question is confusing, say so.`,
-            })
-            turn = 'host'
-            const { summary } = await continueStory([s.said, text], ['', question])
-            say(`THEY SAID   ${s.said}\nKINTSU      ${question}\nTHEY SAID   ${text}\nINTRO       ${summary}\n`)
+            const asked = [STORY_QUESTIONS[0] as string], said = [s.said]
+            let summary: string | undefined
+            for (;;) {
+                turn = 'host'
+                const next = await continueStory(said, asked)
+                if (!next.question) { summary = next.summary; break }
+                asked.push(next.question)
+                turn = 'first'
+                const { text } = await askAIJson<{ text: string }>({
+                    fast: true, logPrefix: '[bot]', schema: { type: 'object', properties: { text: { type: 'string' } }, required: ['text'] },
+                    prompt: `You are ${me.first_name}, joining an app on your phone and answering its questions.\n${describeProfile(me as any)}\nSomething true about you: ${s.life}\n\nSo far:\n${said.map((a, i) => `It asked: "${asked[i]}"\nYou: "${a}"`).join('\n')}\n\nNow it asks: "${next.question}"\nAnswer like an ordinary person typing on a phone: one or two plain sentences. Use what is true about you only if the question leads there, and otherwise make up something ordinary. If the question is confusing, or assumes something that isn't true of you, say so.`,
+                })
+                said.push(text)
+            }
+            say(asked.map((q, i) => `KINTSU  ${q}\n   them  ${said[i]}`).join('\n') + `\nINTRO   ${summary}\n`)
+        }
+        if (bridge) fs.writeFileSync(path.join(bridge, 'finished'), '')
+        return
+    }
+    if (process.env.SIM_OPENERS) {
+        for (const [a, b] of [[0, 2], [1, 4], [2, 3], [3, 5], [5, 1]]) {
+            const people = [a, b].map((n, i) => ({ id: `p${i}`, ...PRACTICE_PEOPLE[n] }))
+            state.db = createMemoryDb({ profiles: people, messages: [], participants: people.map(p => ({ conversation_id: 'c', user_id: p.id })) })
+            const { suggestions: ideas } = await (await suggestions(new Request('http://x/api/suggestions?conversationId=c') as any)).json()
+            say(`${people[0].first_name} to ${people[1].first_name} (${people[1].identity_chips.join(', ')})\n   ${ideas.join('\n   ')}\n`)
         }
         if (bridge) fs.writeFileSync(path.join(bridge, 'finished'), '')
         return

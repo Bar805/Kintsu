@@ -143,7 +143,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
             <Screen header={header} bodyClass="px-7" footer={
                 <div className="flex flex-col gap-1">
                     <Button disabled={saving} onClick={() => save({ summary })}>{joining ? 'Start meeting people' : 'Save'}</Button>
-                    <TextButton onClick={() => setStep('story')}>{summary ? 'Start over with new questions' : 'Answer two questions instead'}</TextButton>
+                    <TextButton onClick={() => setStep('story')}>{summary ? 'Start over with new questions' : 'Answer a few questions instead'}</TextButton>
                 </div>
             }>
                 <h1 className="mt-4 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">{summary || !joining ? 'How I’d introduce you' : 'Say it your way'}</h1>
@@ -203,7 +203,7 @@ function Overview({ profile, name, age, dials, badges, summary, photo, setPhoto,
                     <h1 className="text-[42px] leading-none font-medium">{name}, {age}</h1>
                     <div className="mt-1 -ml-3 flex"><PhotoButton userId={profile.id} hasPhoto={Boolean(photo)} onChange={setPhoto} /></div>
                     <button type="button" onClick={() => onEdit(summary ? 'intro' : 'story')} className="mt-2 block w-full text-left active:opacity-60">
-                        <span className="block text-[21px] leading-[1.4]">{summary || 'You don’t have an introduction yet. Two questions and I’ll write one.'}</span>
+                        <span className="block text-[21px] leading-[1.4]">{summary || 'You don’t have an introduction yet. A few questions and I’ll write one.'}</span>
                         <span className="mt-1.5 inline-block font-medium underline decoration-2 underline-offset-4">{summary ? 'Edit' : 'Let’s do it'}</span>
                     </button>
                     <div className="mt-6 border-t border-ink/20">

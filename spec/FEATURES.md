@@ -14,16 +14,16 @@ Bar's list of what must not disappear. Build on these. Before removing or changi
 - **The 24-hour clock:** both people must write within 24 hours or the chat closes. It stops for good once both have (`accept-match.ts`, `sendMessage`, `archiveExpiredConversations`). Closed chats stay readable. The person who still has to write sees "by tomorrow at 1:43 PM", which becomes "today" at midnight and a countdown for the last five hours. The one who is waiting only sees the time (`lib/deadline.ts`)
 - **"Would you meet them in person?" / "I would":** was the "Interested?" button. Secret until both say yes, and can be undone until then. Then Kintsu suggests two real places with map links (`chat-suggestions.ts`)
 - **When every message was sent is always saved** (`messages.created_at`), and Kintsu reads it: pauses, the time now, and how long each person usually takes. It is not shown to people, on purpose
-- Ideas for a first message, and ideas for a reply on request (`app/api/suggestions`)
+- Ideas for a first message, and ideas for a reply on request. A tap puts one in the box to edit, with the cursor at the end, and the line above says so. It is never sent by itself (`app/api/suggestions`)
 - Kintsu as the third friend: when it speaks and how recent lines count against it (`TUNING-GUIDE.md`)
 - Kintsu comes back after a silence (`check-in.md`)
 - Tap the name to see who you're talking to
 
 ## You
-- **Kintsu's second sign-up question** (`story.md`): the introduction needs one real detail and what it's like to spend time with them. The question goes to whichever is missing. Painful things are never passed on
+- **The sign-up chat** (`story.md`, `introduction.md`): three questions, or four if needed. The introduction needs real details from different parts of someone's life, and what it's like to spend time with them. Each question goes to what is missing and assumes nothing they haven't said. The introduction never hands their own sentences back. Painful things are never passed on
 - The dials are neutral: the ring is always full, in two colors, and the dial sets the split. All five fit on one screen
 - Your name builds itself in tiles as you type, up to 17 letters, with the age always last (`NamePlate`)
-- Name, age (18+), gender, photo, what you're open to, five dials with a live pattern, up to five badges or your own, and an introduction Kintsu writes from two questions
+- Name, age (18+), gender, photo, what you're open to, five dials with a live pattern, up to five badges or your own, and an introduction Kintsu writes from a few questions
 
 ## Changed from the first version (April 2026)
 - The countdown that ticked by the second is now a sentence that keeps up with the time, and a calmer countdown for the last five hours

@@ -5,7 +5,7 @@ import { continueStory } from '@/app/actions/profile'
 import { STORY_QUESTIONS } from '@/lib/profile-options'
 import { Bubble, Composer, HostLine, HostThinking, Screen, TextButton } from './ui'
 
-/** Two questions, then an introduction. */
+/** Three or four questions, then an introduction. */
 export default function StoryChat({ header, onSkip, onDone }: { header: React.ReactNode; onSkip?: () => void; onDone: (answers: string[], summary: string) => void }) {
     const [questions, setQuestions] = useState<string[]>([STORY_QUESTIONS[0]])
     const [answers, setAnswers] = useState<string[]>([])
