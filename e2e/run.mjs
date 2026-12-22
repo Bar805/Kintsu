@@ -93,6 +93,11 @@ try {
         const next = page.locator('button:has-text("Continue")')
         await page.fill('input[name=name]', 'Noa')
         await page.click('button:has-text("Woman")')
+        const no = page.getByText('for people 18 and over')
+        await page.fill('input[name=age]', '7')
+        assert.equal(await no.count(), 0) // could still become 72
+        await page.click('input[name=name]')
+        await no.waitFor()
         await page.fill('input[name=age]', '16')
         assert(await next.isDisabled())
         await page.fill('input[name=age]', '29')

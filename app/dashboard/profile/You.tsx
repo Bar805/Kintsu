@@ -30,6 +30,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
 
     const [name, setName] = useState(profile.first_name || '')
     const [age, setAge] = useState(profile.age?.toString() || '')
+    const [ageLeft, setAgeLeft] = useState(false) // they've moved on from the age box, so a 7 isn't the start of 72
     const [gender, setGender] = useState(profile.gender || '')
     const [open, setOpen] = useState(joining && !profile.looking_for ? { date: null, friend: false, work: false } : readOpenTo(profile.looking_for))
     const [askingWho, setAskingWho] = useState(false)
@@ -80,7 +81,7 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
 
     if (!step) return <Overview {...{ profile, name, age, dials, badges, summary, photo, setPhoto, open }} onEdit={setStep} />
 
-    const tooYoung = age.length >= 2 && Number(age) < MIN_AGE
+    const tooYoung = age !== '' && (age.length >= 2 || ageLeft) && Number(age) < MIN_AGE
     const screens: Record<Step, React.ReactNode> = {
         basics: (
             <Screen header={header} bodyClass="px-7" footer={
@@ -89,11 +90,12 @@ export default function You({ profile, setup }: { profile: Profile; setup: boole
                 <div className="-mx-7 mt-1"><NamePlate name={name} age={age} /></div>
                 <h1 className="mt-6 mb-5 text-[34px] max-[359px]:text-[28px] leading-tight font-medium">{joining ? 'First, hello' : 'The basics'}</h1>
                 <div className="flex flex-col gap-5 pb-4">
-                    <div className="grid grid-cols-[1fr_104px] gap-3">
+                    <div className="grid grid-cols-[1fr_104px] gap-3" onBlur={e => { if ((e.target as HTMLInputElement).name === 'age') setAgeLeft(true) }}>
                         <Field label="Your first name" name="name" autoComplete="given-name" autoCapitalize="words" maxLength={40} value={name} onChange={e => setName(e.target.value)} />
-                        <Field label="Age" name="age" inputMode="numeric" maxLength={3} value={age} onChange={e => setAge(e.target.value.replace(/\D/g, ''))} />
+                        <Field label="Age" name="age" inputMode="numeric" maxLength={3} value={age} onChange={e => { setAgeLeft(false); setAge(e.target.value.replace(/\D/g, '')) }} />
                     </div>
-                    {tooYoung && <p role="status" className="-mt-2">Kintsu is for people 18 and over.</p>}
+                    {/* Its line is always there, so nothing jumps mid-tap */}
+                    <p role="status" className="-my-3.5 min-h-6 leading-snug">{tooYoung ? 'Kintsu is for people 18 and over.' : ''}</p>
                     <fieldset>
                         <legend className="mb-1.5 font-medium">You are</legend>
                         <div className="grid grid-cols-2 gap-2">

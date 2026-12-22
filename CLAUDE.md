@@ -66,4 +66,4 @@ The spec directory contains documentation for the project's workflow, data model
 
 ## Before you change or remove something
 - `spec/FEATURES.md` lists what the app does. Read it first, build on what exists, and never drop a feature silently: tell Bar in plain words what changes, and update the list.
-- `node preview/build.mjs <folder>` builds one page with the real screens and logic, a made-up database and the viewer's own Claude account as the AI. Bar clicks through it and comments. A new screen or state gets a scene in `preview/scenes.ts`.
+- `node preview/build.mjs <folder>` builds one page with the real screens and logic, a made-up database and the viewer's own Claude account as the AI. Bar clicks through it and comments. His comments there are answered on the page itself, sometimes with an edit: before publishing a new build, read the comments and the live page, and bring any edit into the app first. A new screen or state gets a scene in `preview/scenes.ts`.
