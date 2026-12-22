@@ -186,10 +186,11 @@ export function Wall({ className }: { className?: string }) {
 /** A heart whose neighbor overlaps it exactly along one of its round halves. */
 const heart = (x: number) => `M${x},47.5 L${x - 16},31.5 A11.31,11.31 0 0 1 ${x},15.5 A11.31,11.31 0 0 1 ${x + 16},31.5 Z`
 
+/** Two shapes each, and where they overlap gets its own color. They still have to say what they're for. */
 const INTENT_ART: Record<string, React.ReactNode> = {
     date: <><rect width="60" height="60" fill={C.orange} /><path d={heart(22)} fill={C.paper} /><path d={heart(38)} fill={C.ink} /><path d="M30,39.5 L22,31.5 A11.31,11.31 0 1 1 38,31.5 Z" fill={C.mustard} /></>,
-    friend: <><rect width="60" height="60" fill={C.mustard} /><path d="M0,60 A20,20 0 0 1 40,60 Z" fill={C.teal} /><path d="M20,60 A20,20 0 0 1 60,60 Z" fill={C.ink} /><circle cx="20" cy="24" r="10" fill={C.teal} /><circle cx="42" cy="24" r="10" fill={C.ink} /></>,
-    work: <><rect width="60" height="60" fill={C.teal} /><rect x="8" y="36" width="14" height="24" fill={C.paper} /><rect x="22" y="24" width="16" height="36" fill={C.mustard} /><rect x="38" y="12" width="14" height="48" fill={C.orange} /></>,
+    friend: <><rect width="60" height="60" fill={C.mustard} /><path d="M0,60 A20,20 0 0 1 40,60 Z" fill={C.teal} /><path d="M20,60 A20,20 0 0 1 60,60 Z" fill={C.ink} /><path d="M30,42.68 A20,20 0 0 1 40,60 H20 A20,20 0 0 1 30,42.68 Z" fill={C.orange} /><circle cx="20" cy="24" r="10" fill={C.teal} /><circle cx="42" cy="24" r="10" fill={C.ink} /></>,
+    work: <><rect width="60" height="60" fill={C.teal} /><rect x="6" y="11" width="34" height="23" fill={C.paper} /><rect x="20" y="26" width="34" height="23" fill={C.orange} /><rect x="20" y="26" width="20" height="8" fill={C.mustard} /><circle cx="13.5" cy="18.5" r="3.6" fill={C.ink} /><rect x="20" y="16.6" width="14" height="3.2" fill={C.ink} /><circle cx="46.5" cy="41.5" r="3.6" fill={C.paper} /><rect x="26" y="40" width="14" height="3.2" fill={C.paper} /></>,
 }
 
 export function IntentArt({ intent, className }: { intent: string; className?: string }) {
