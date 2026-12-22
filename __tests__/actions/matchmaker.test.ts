@@ -26,6 +26,7 @@ const saved = () => state.db.tables.match_requests[0]
 
 beforeEach(() => {
     process.env.GOOGLE_API_KEY = 'k'
+    process.env.MATCH_RETRY_MS = '0'
     process.env.NEXT_PUBLIC_TRIO_USER_ID = 'host'
     vi.spyOn(console, 'warn').mockImplementation(() => { })
     vi.spyOn(console, 'error').mockImplementation(() => { })
@@ -50,11 +51,28 @@ describe('the interview', () => {
         expect((await chatWithMatchmaker('hi', 'r')).reply).toBe('Tell me more?')
     })
 
-    it.each([['garbage', ['not json']], ['an outage', [503, 503]]])('loses nothing on %s', async (_, replies) => {
-        setup([person('alex')], { status: 'chatting' }, ...replies)
-        const result = await chatWithMatchmaker('hi', 'r')
-        expect(result.failed).toBe(true)
-        expect(saved().conversation_history).toEqual([])
+    it.each([['garbage', ['not json', 'not json', 'not json']], ['an outage', [503, 503, 503, 503, 503, 503, 503, 503, 503]]])('carries on by itself through %s, and still starts the search', async (_, replies) => {
+        setup([person('alex')], null, ...replies)
+        const first = await chatWithMatchmaker('someone funny', undefined, 'friend')
+        expect(first.reply).toContain('relax around')
+        expect((await chatWithMatchmaker('calm people', first.requestId)).reply).toContain('rule someone out')
+        expect((await chatWithMatchmaker('smokers', first.requestId)).readyToSearch).toBe(true)
+        expect(saved().conversation_history).toHaveLength(6)
+        expect(state.background).toHaveLength(1)
+    })
+
+    it('does not wait for a model that hangs', async () => {
+        setup([person('alex')], { status: 'chatting' })
+        const asked: string[] = []
+        vi.stubGlobal('fetch', async (url: string) => {
+            asked.push(url)
+            if (asked.length === 1) return new Promise(() => { }) // never answers
+            return { ok: true, text: async () => JSON.stringify({ candidates: [{ content: { parts: [{ text: '{"reply":"Tell me more?","enough":false}' }] } }] }) }
+        })
+        const started = Date.now()
+        expect((await chatWithMatchmaker('hi', 'r')).reply).toBe('Tell me more?')
+        expect(Date.now() - started).toBeLessThan(4000)
+        expect(asked).toHaveLength(2)
     })
 
     it('does not start a second search for a request that is already running', async () => {
@@ -85,8 +103,14 @@ describe('choosing a match', () => {
         expect((await getActiveMatchRequest())?.status).toBe('no_candidates')
     })
 
+    it('waits and asks again when Google is busy', async () => {
+        setup([person('alex'), person('maya')], request, 503, 503, 503, 503, 503, 503, PICK)
+        await findMatch('r')
+        expect(saved().matched_user_id).toBe('maya')
+    })
+
     it('shows an error instead of searching forever', async () => {
-        setup([person('alex'), person('maya')], request, 503, 503)
+        setup([person('alex'), person('maya')], request, ...Array(12).fill(503))
         await findMatch('r')
         expect(saved().status).toBe('error')
     })

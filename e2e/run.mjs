@@ -170,16 +170,16 @@ try {
     })
 
     const box = page => page.locator('textarea').last()
-    await step('an AI outage in the interview gives the words back', async () => {
+    await step('the interview carries on by itself when the AI is down', async () => {
         await alex.click('role=button[name=/^A friend/]')
         mood = 'down'
         await say(alex, 'someone funny')
-        await until(async () => await box(alex).inputValue() === 'someone funny', 'the text to come back')
+        await alex.getByText('What sort of person do you relax around?').waitFor()
         mood = 'normal'
     })
 
     await step('an unfinished interview is still there after leaving', async () => {
-        await box(alex).press('Enter')
+        await say(alex, 'dry humour')
         await alex.getByText('What makes you laugh?').waitFor()
         await shot(alex, '09-interview')
         await alex.reload()
@@ -189,8 +189,6 @@ try {
     })
 
     await step('the interview ends by itself and finds a match', async () => {
-        await say(alex, 'dry humour')
-        await alex.getByText('What makes you laugh?').nth(1).waitFor()
         await say(alex, 'and cooks')
         await alex.getByText('I will be in touch').waitFor()
         await alex.click('button:has-text("Sounds good")')

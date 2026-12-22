@@ -82,7 +82,7 @@ export async function findMatch(requestId: string, onlyPerson?: string): Promise
                 .map((m: { role: string; content: string }) => `${m.role === 'user' ? 'Them' : 'You'}: ${m.content}`).join('\n'),
             CANDIDATES: pool.map((p, i) => `#${i + 1} ${describeProfile(p)}`).join('\n\n'),
         }
-        const choice = await callGeminiJson<{ candidate: number; matchReason: string; introMessage: string }>({
+        const choose = () => callGeminiJson<{ candidate: number; matchReason: string; introMessage: string }>({
             prompt: MATCH_PROMPT.replace(/\{(REQUESTER|CONVERSATION|CANDIDATES|KIND)\}/g, (_, key) => fill[key]),
             logPrefix: '[matchmaker]',
             responseSchema: {
@@ -91,6 +91,20 @@ export async function findMatch(requestId: string, onlyPerson?: string): Promise
                 required: ['candidate', 'matchReason', 'introMessage'],
             },
         })
+        // Nobody is staring at this, so when Google is busy, wait and ask again
+        let choice: Awaited<ReturnType<typeof choose>> | undefined
+        for (const seconds of [5, 20, 45, 0]) {
+            try { choice = await choose(); break } catch (err) {
+                if (!seconds) throw err
+                console.warn(`[matchmaker] couldn't choose yet, trying again in ${seconds}s`)
+                await new Promise(r => setTimeout(r, Number(process.env.MATCH_RETRY_MS ?? seconds * 1000)))
+            }
+        }
+        if (!choice) throw new Error('No choice was made')
+
+        // They may have changed their mind while we waited
+        const { data: still } = await db.from('match_requests').select('status').eq('id', requestId).single()
+        if (still?.status !== 'searching') return
 
         if (choice.candidate === 0) {
             await noMatch()

@@ -14,6 +14,7 @@ import { createMemoryDb } from '../__tests__/mocks/memory-db'
  */
 dotenv.config({ path: '.env.local', quiet: true })
 const HOST = 'host'
+process.env.GEMINI_PATIENT = '1'
 process.env.NEXT_PUBLIC_TRIO_USER_ID = HOST
 
 const state = vi.hoisted(() => ({ db: null as any }))

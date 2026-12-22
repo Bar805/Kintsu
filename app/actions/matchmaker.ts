@@ -74,6 +74,15 @@ THIS REPLY:
 const ASK = 'Ask one question, the most useful one you still need. Set enough to false. If you already know enough to choose well, ask nothing: instead say in one sentence who you will look for, tell them you will be in touch, and set enough to true.'
 const WRAP_UP = 'This is your last reply. Do not ask anything. Say in one sentence who you will look for and tell them you will be in touch. Set enough to true.'
 
+/** Asked when the AI is unavailable, so the conversation goes on without it. */
+const BACKUP_QUESTIONS: Record<Intent, string> = {
+    date: 'Good to know. Roughly what age suits you?',
+    friend: 'Good to know. What sort of person do you relax around?',
+    work: 'Good to know. Is it advice you want, or someone to build with?',
+}
+const BACKUP_SECOND = 'And is there anything that would rule someone out?'
+const BACKUP_WRAP_UP = 'That’s enough to go on. I’ll look, and I’ll be in touch.'
+
 // ─── 1. getActiveMatchRequest ────────────────────────────────────────────────
 // Returns the user's current active match request (if any)
 
@@ -216,6 +225,8 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
             STEP: isLast ? WRAP_UP : ASK,
             QUESTION: kind ? INTENTS[kind].question : 'Who are you looking to meet?',
         }
+        const turn = history.filter(m => m.role === 'model').length
+        const backup = isLast ? BACKUP_WRAP_UP : turn === 0 ? BACKUP_QUESTIONS[kind ?? 'friend'] : BACKUP_SECOND
         const answer = await callGeminiJson<{ reply: string; enough: boolean }>({
             fast: true,
             systemPrompt: INTERVIEW_PROMPT.replace(/\{(PROFILE|STEP|QUESTION)\}/g, (_, key) => fill[key]),
@@ -226,10 +237,13 @@ export async function chatWithMatchmaker(userMessage: string, requestId?: string
                 properties: { reply: { type: 'STRING' }, enough: { type: 'BOOLEAN' } },
                 required: ['reply', 'enough'],
             },
+        }).catch(err => {
+            console.warn('[matchmaker] the AI did not answer, using a ready-made line:', err instanceof Error ? err.message : err)
+            return { reply: backup, enough: isLast }
         })
         const readyToSearch = isLast || answer.enough === true
         const reply = cleanHostMessage(answer.reply)
-            ?? (readyToSearch ? "Got it. I'll look around and be in touch." : 'Tell me a little more about them?')
+            ?? (readyToSearch ? BACKUP_WRAP_UP : backup)
 
         const { error } = await adminClient
             .from('match_requests')

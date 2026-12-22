@@ -119,9 +119,9 @@ describe('when the host may speak', () => {
     })
 
     it('says nothing if the AI service is down', async () => {
-        const { ai, posted } = setup(chat, 503, 503, 503, 503)
+        const { ai, posted } = setup(chat, 503, 503, 503, 503, 503, 503)
         await runHostWorkflow('c', '5')
-        await vi.waitFor(() => expect(ai.prompts).toHaveLength(4)) // let the parallel call finish too
+        await vi.waitFor(() => expect(ai.prompts).toHaveLength(6)) // let the parallel call finish too
         expect(posted()).toEqual([])
     })
 
