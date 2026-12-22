@@ -251,7 +251,7 @@ try {
     await step('backstage text never reaches the chat', async () => {
         mood = 'leaking'
         const before = db.trio_thoughts.length
-        for (const [page, text] of [[maya, 'a'], [alex, 'b'], [maya, 'c'], [alex, 'd']]) { await say(page, text); await page.waitForTimeout(600) }
+        for (const [page, text] of [[maya, 'a'], [alex, 'b'], [maya, 'c'], [alex, 'd'], [maya, 'e'], [alex, 'f']]) { await say(page, text); await page.waitForTimeout(600) }
         await until(() => db.trio_thoughts.length > before, 'the host to consider speaking')
         await new Promise(r => setTimeout(r, 5000))
         assert.equal(hostLines().length, 2)
