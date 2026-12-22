@@ -11,6 +11,7 @@ import { createMemoryDb } from '../__tests__/mocks/memory-db'
  *   npm run sim              every situation once
  *   SIM_ROUNDS=3 npm run sim every situation three times
  *   SIM_ONLY=dry npm run sim only situations with "dry" in the name
+ *   SIM_SILENCES=1 npm run sim chats that went quiet: does it come back? (see silences.ts)
  *   SIM_INTROS=1 npm run sim  only the introductions
  *   SIM_MOMENTS=1 npm run sim single moments instead, each answered once (see moments.ts)
  */
@@ -23,13 +24,14 @@ vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
 
 import { getCognitiveConfig } from '@/lib/cognitive-config'
 import { askAIJson } from '@/lib/ai'
-import { readCold, runHostWorkflow, writeOut } from '@/lib/host-workflow'
+import { readCold, runCheckIn, runHostWorkflow, writeOut } from '@/lib/host-workflow'
 import { findMatch } from '@/lib/find-match'
 import { INTENTS } from '@/lib/profile-options'
 import { PRACTICE_PEOPLE } from '@/lib/practice'
 import { describeProfile } from '@/lib/profile-context'
 import { report, type Conversation } from './report'
 import { MOMENT_TESTS, TAUGHT_MOMENTS, type MomentTest } from './moments'
+import { SILENCES } from './silences'
 import { UNSEEN, VERDICTS } from './verdicts'
 import { SCENARIOS, sceneFor, type Scenario } from './scenarios'
 
@@ -156,6 +158,25 @@ it('conversations', async () => {
     console.warn = () => { }
 
     const only = (process.env.SIM_ONLY || '').toLowerCase()
+    if (process.env.SIM_SILENCES) {
+        const chats: Conversation[] = []
+        for (const s of SILENCES) {
+            const people = s.people.map((n, i) => ({ id: `p${i}`, ...PRACTICE_PEOPLE[n] }))
+            const chat: Conversation = { name: s.name, hope: s.want, round: 1, lines: [], thoughts: [], errors: [] }
+            console.error = (...args: any[]) => chat.errors.push(args.map(String).join(' '))
+            const messages = s.chats.flatMap(c => c.lines.map(([who, content], i) => ({ who, content, created_at: new Date(new Date(c.at).getTime() + i * 60_000).toISOString() })))
+                .map((m, i) => ({ id: `m${i}`, conversation_id: 'c', sender_id: m.who === 'k' ? HOST : `p${m.who}`, is_ai_generated: m.who === 'k', content: m.content, created_at: m.created_at }))
+            state.db = createMemoryDb({ messages, profiles: people, participants: people.map(p => ({ conversation_id: 'c', user_id: p.id })), trio_thoughts: [] })
+            await runCheckIn('c', new Date(s.now).getTime())
+            chats.push(finish(chat, state.db.tables.messages, id => people.find(p => p.id === id)?.first_name || 'Kintsu'))
+            const t = chat.thoughts[0]
+            say(`${s.name}\n   want: ${s.want}\n   ${t?.said ? 'SAYS' : 'quiet'} (${t?.score}): ${t?.idea}\n   ${t?.why} ${chat.errors.join(' ')}\n`)
+        }
+        fs.mkdirSync(FOLDER, { recursive: true })
+        fs.writeFileSync(path.join(FOLDER, 'silences.json'), JSON.stringify(chats, null, 1))
+        if (bridge) fs.writeFileSync(path.join(bridge, 'finished'), '')
+        return
+    }
     if (process.env.SIM_INTROS) {
         for (const s of SCENARIOS) {
             const { intro, reason } = await introduce(s.people.map((n, i) => ({ id: `p${i}`, ...PRACTICE_PEOPLE[n] })))

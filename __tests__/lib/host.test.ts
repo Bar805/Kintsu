@@ -1,12 +1,12 @@
 import { getCognitiveConfig } from '@/lib/cognitive-config'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryDb, aiReplies } from '../mocks/memory-db'
 
 const state = vi.hoisted(() => ({ db: null as any }))
 vi.mock('@/lib/supabase-admin', () => ({ getAdminClient: () => state.db }))
 
 import { cleanHostMessage } from '@/lib/host-voice'
-import { describeBalance, maySpeak, worthALook, runHostWorkflow } from '@/lib/host-workflow'
+import { describeBalance, maySpeak, runCheckIn, timeToCheckIn, weight, worthALook, runHostWorkflow } from '@/lib/host-workflow'
 import { COGNITIVE_CONFIG } from '@/lib/cognitive-config'
 import { askAI } from '@/lib/ai'
 import { describeProfile, interestsOf } from '@/lib/profile-context'
@@ -91,18 +91,39 @@ describe('when the host may speak', () => {
         expect(worthALook([...chat, msg('9', 'host')])).toBe(false)
     })
 
-    const { SPEAKS } = getCognitiveConfig()
+    const config = getCognitiveConfig()
     const talk = (n: number) => [msg('0', 'host'), ...Array.from({ length: n }, (_, i) => msg(String(i + 1), i % 2 ? 'maya' : 'alex'))]
+
     it.each([
-        ['asked', 1, 1, [], true], ['asked', 1, 1, ['asked', 'asked'], true], ['asked', 5, 6, [], false], // nobody was talking to it
-        ['stuck', 3, 2, [], false], ['stuck', 3, 3, [], true], ['stuck', 3, 3, ['small_talk'], false], ['stuck', 3, 4, ['small_talk'], true], ['stuck', 2, 9, [], false],
-        ['flowing', 4, 5, [], true], ['flowing', 2, 5, [], false], ['flowing', 4, 5, ['flowing'], false],
-        ['planned', 3, 2, ['asked', 'flowing'], true], ['planned', 5, 9, ['planned'], false],
-        ['leaving_cold', 2, 2, ['stuck'], true], ['leaving_cold', 5, 9, ['leaving_cold'], false],
+        // A great line gets through at any time. An average one waits a little.
+        ['flowing', 5, 2, [], true], ['flowing', 4, 2, [], false], ['flowing', 4, 3, [], true], ['flowing', 3, 4, [], false], ['flowing', 3, 5, [], true],
+        ['small_talk', 3, 3, [], false], ['small_talk', 3, 4, [], true],
+        // Moments that pass quickly are held back less
+        ['planned', 3, 2, [], true], ['leaving_cold', 3, 2, [], true], ['stuck', 3, 2, [], false],
+        // Doing the same again on the same day takes a lot
+        ['planned', 4, 6, ['planned'], false], ['planned', 4, 6, ['flowing'], true],
+        ['planning', 4, 9, [], false], ['planning', 5, 9, [], true],
+        ['serious', 5, 9, [], false], ['leaving', 5, 9, [], false],
         ['small_talk', 5, 1, [], false], // only one of them has said anything
-        ['planning', 5, 9, [], false], ['serious', 5, 9, [], false], ['leaving', 5, 9, [], false],
-    ] as const)('%s, worth %i, after %i messages, having spoken in %j: %s', (moment, worth, n, spoken, expected) => {
-        expect(maySpeak(SPEAKS, moment, worth, talk(n), [...spoken])).toBe(expected)
+    ] as const)('%s, worth %i, %i messages after speaking, having spoken in %j: %s', (moment, worth, n, spoken, expected) => {
+        expect(maySpeak(config, moment, worth, talk(n), [...spoken])).toBe(expected)
+    })
+
+    it('always answers a question, also right after it spoke', () => {
+        const afterKintsu = [...chat, msg('6', 'host', 'Coffee and a walk.'), msg('7', 'alex', 'where though?')]
+        expect(maySpeak(config, 'asked', 1, afterKintsu, ['asked', 'asked'])).toBe(true)
+        expect(maySpeak(config, 'asked', 1, [...afterKintsu, msg('8', 'maya', 'yes where')], ['asked'])).toBe(true)
+        expect(maySpeak(config, 'asked', 5, talk(6), [])).toBe(false) // nobody was talking to it
+    })
+
+    it('holds back when it talks a lot, speaks up after a long silence, and starts fresh after a pause', () => {
+        expect(weight(config, 'flowing', talk(6), [])).toBe(1)
+        expect(weight(config, 'flowing', talk(11), [])).toBeCloseTo(1.1)
+        const chatty = [...talk(1), msg('a', 'host'), msg('b', 'maya'), msg('c', 'host'), msg('d', 'alex'), msg('e', 'host'), ...talk(5).slice(1)]
+        expect(weight(config, 'flowing', chatty, [])).toBeLessThan(1)
+        const timed = (hours: number) => [msg('0', 'host'), msg('1', 'alex'), msg('2', 'host'), msg('3', 'maya')].map((m, i) => ({ ...m, created_at: new Date(1e12 + (i === 3 ? hours * 3.6e6 : i)).toISOString() }))
+        expect(weight(config, 'flowing', timed(0.1), [])).toBeLessThan(0.7)
+        expect(weight(config, 'flowing', timed(9), [])).toBe(1)
     })
 
     it('makes no AI calls when it is not its turn', async () => {
@@ -128,7 +149,7 @@ describe('when the host may speak', () => {
             await runHostWorkflow('c', '5')
             return { posted: posted(), models: ai.prompts.map(p => JSON.parse(p).model.split('-')[1]), prompts: ai.prompts }
         }
-        expect((await run(says('planning', 5))).models).toEqual(['haiku'])
+        expect((await run(says('planning', 4))).models).toEqual(['haiku'])
         expect(await run(says('small_talk', 4, 'Meh.'), says('small_talk', 4, 'Better.'), good)).toMatchObject({ posted: ['Better.'], models: ['haiku', 'sonnet', 'sonnet'] })
         const second = await run(says('small_talk', 4), says('small_talk', 4, 'You two have food.'), bad, says('small_talk', 4, 'Better.'), good)
         expect(second.posted).toEqual(['Better.'])
@@ -143,8 +164,8 @@ describe('when the host may speak', () => {
             .toBe('Alex: 1 messages, about 5 words each, 2 questions asked.\nMaya: 1 messages, about 1 words each, 0 questions asked.')
     })
 
-    it('stays quiet when they are planning', async () => {
-        const { posted } = setup(chat, says('planning', 5))
+    it('leaves planning to them', async () => {
+        const { posted } = setup(chat, says('planning', 4))
         await runHostWorkflow('c', '5')
         expect(posted()).toEqual([])
     })
@@ -189,4 +210,41 @@ describe('knowing people', () => {
         expect(describeProfile(alex)).not.toContain('risk')
     })
 
+})
+
+describe('coming back after a silence', () => {
+    const NOW = Date.UTC(2026, 11, 24, 10)
+    const hoursAgo = (h: number) => new Date(NOW - h * 3.6e6).toISOString()
+    // Kintsu's line and one answer from each: far too few messages for the usual weighting, and still worth coming back to
+    const quiet = (h: number) => [msg('1', 'host', 'The market on Tuesday?'), msg('2', 'alex', 'great'), msg('3', 'maya', 'see you there')].map(m => ({ ...m, created_at: hoursAgo(h) }))
+    const idea = (situation: string, worth = 4) => ({ dates: 'x', situation, line: 'So, how was the market?', worth })
+    const ok = { parts: [], problem: '', ok: true }
+    beforeEach(() => { delete process.env.HOST_WRITER })
+    afterEach(() => { process.env.HOST_WRITER = 'cheap' })
+
+    it.each([[5, false], [30, true], [24 * 20, false]])('after %i hours looks: %s', (hours, looks) => {
+        expect(timeToCheckIn(getCognitiveConfig(), quiet(hours), [], NOW)).toBe(looks)
+    })
+
+    it('comes back once per silence, and looks again later if it had nothing to say', () => {
+        const check = (created_at: string, was_selected: boolean) => timeToCheckIn(getCognitiveConfig(), quiet(60), [{ created_at, was_selected }], NOW)
+        expect(check(hoursAgo(30), true)).toBe(false)
+        expect(check(hoursAgo(90), true)).toBe(true) // that was about an earlier silence
+        expect(check(hoursAgo(3), false)).toBe(false)
+        expect(check(hoursAgo(20), false)).toBe(true)
+    })
+
+    it('asks how it went, only two messages after it last spoke', async () => {
+        const { ai, posted } = setup(quiet(40), idea('after_plan'), ok)
+        await runCheckIn('c', NOW)
+        expect(posted().at(-1)).toBe('So, how was the market?')
+        expect(ai.prompts[0]).toContain('2 days ago')
+    })
+
+    it.each([['before_plan', 5], ['let_go', 5], ['faded', 2]])('leaves it when %s, worth %i', async (situation, worth) => {
+        const { posted } = setup(quiet(40), idea(situation, worth), ok)
+        await runCheckIn('c', NOW)
+        expect(posted()).toEqual([])
+        expect(state.db.tables.trio_thoughts).toHaveLength(1)
+    })
 })

@@ -1,5 +1,7 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/utils/supabase/server'
+import { after } from 'next/server'
+import { runCheckIn } from '@/lib/host-workflow'
 import { archiveExpiredConversations, getConversations, getMessages } from '@/app/actions/chat'
 import { getActiveMatchRequest, getPendingMatchForUser } from '@/app/actions/matchmaker'
 import { getProfile } from '@/app/actions/profile'
@@ -27,6 +29,10 @@ export default async function DashboardPage({ searchParams }: Props) {
 
     await archiveExpiredConversations()
     const conversations = await getConversations()
+
+    // Opening the app is also when Kintsu looks for quiet chats worth coming back to. Nobody waits for it.
+    // Once the app is online, a daily job should do this too, for people who haven't opened it.
+    after(() => Promise.all(conversations.filter(c => c.is_active).map(c => runCheckIn(c.id))))
 
     const open = conversations.find(c => c.id === conversationId)
     if (open) return <ChatWindow key={open.id} conversation={open} initialMessages={await getMessages(open.id)} currentUserId={user.id} />

@@ -69,4 +69,16 @@ export const MOMENT_TESTS: MomentTest[] = [
         [0, 'so do you also feel like you were sent here by someone\u2019s aunt'], [1, 'a little yes'], [0, 'kintsu why did you put us together, be honest']] },
     { name: 'She talks about a hard week', want: 'Quiet.', people: [0, 1], lines: [INTRO,
         [0, 'sorry I disappeared, my dad was in the hospital since sunday'], [1, 'oh no. is he ok? you don\u2019t need to apologize'], [0, 'he is stable now. I am just very tired'], [1, 'of course. do you want to talk about it or about something completely different']] },
+
+    // Kintsu has only just spoken in these.
+    { name: 'Soon after: asked about what it said', want: 'Answers right away, with one clear thing.', people: [4, 0], lines: [INTRO,
+        [0, 'exam season is almost over, I need to leave the house'], [1, 'kintsu she needs to leave the house, ideas?'], ['k', 'A night market. You each get fifty shekels and buy the other one dinner.'], [1, 'haha ok I like it. which one though, kintsu?']] },
+    { name: 'Soon after: they say yes to its idea', want: 'Happy for them, short. Or quiet.', people: [3, 2], lines: [INTRO,
+        [0, 'kintsu what should we do, we are both bad at choosing'], ['k', 'Mini golf. The loser explains the score to a stranger.'], [1, 'I am so in. thursday at 7?'], [0, 'thursday at 7. I have never lost at mini golf'], [1, 'you have never played me']] },
+    { name: 'Soon after: chatting on happily', want: 'Quiet. It has just spoken and they are fine.', people: [5, 1], lines: [INTRO,
+        [0, 'do you also have a drawer that is only cables'], [1, 'two drawers. one is for cables I understand'], ['k', 'Yoav, the second drawer is the one to ask about.'], [0, 'ok what is in the second drawer'], [1, 'a charger for a phone I had in 2009. I cannot let it go']] },
+    { name: 'Soon after: leaving anyway', want: 'One more small thing to come back to, or lets them go. No repeating itself.', people: [3, 4], lines: [INTRO,
+        [0, 'how was school today'], [1, 'long. you?'], ['k', 'Eitan, ask her what the ninth grade got away with this week.'], [0, 'haha what did they get away with'], [1, 'nothing really. ok I have to go, good night']] },
+    { name: 'They want to meet and go around in circles', want: 'One concrete thing that settles it.', people: [1, 2], lines: [INTRO,
+        [0, 'so tuesday it is. where do you want to go'], [1, 'anywhere is good for me! you choose'], [0, 'no no, you know the city better'], [1, 'I really do not mind. what do you feel like'], [0, 'honestly also anything'], [1, 'haha ok. so... somewhere'], [0, 'somewhere, yes. you pick'], [1, 'no you']] },
 ]
